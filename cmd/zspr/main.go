@@ -4,7 +4,7 @@ package main
 import (
 	"os"
 
-	"zspr/internal/cli"
+	"github.com/AMI2080/zspr/internal/cli"
 )
 
 // version is replaced at build time with -ldflags "-X main.version=...".

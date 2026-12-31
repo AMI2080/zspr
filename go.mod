@@ -1,4 +1,4 @@
-module zspr
+module github.com/AMI2080/zspr
 
 go 1.27.5
 

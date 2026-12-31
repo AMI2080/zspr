@@ -1,0 +1,13 @@
+# Builds
+/dist/
+/zspr
+*.exe
+
+# Test output
+*.out
+*.test
+
+# Credentials
+zspr-client*.json
+.env
+.env.*

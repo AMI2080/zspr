@@ -1,7 +1,7 @@
 #!/bin/sh
 # Downloads zspr, checks its SHA-256 checksum, and installs it on macOS or Linux.
 #
-#   curl -fsSL https://raw.githubusercontent.com/AMI2080/zspr/main/install.sh | sh
+#   curl -fsSL https://zspr.abdelrhman.net/sh | sh
 #
 # To install another release, end the command with: sh -s -- v0.1.0
 #

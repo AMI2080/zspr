@@ -1,7 +1,7 @@
 # Downloads zspr, checks its SHA-256 checksum, and installs it for your Windows
 # account. It does not need administrator rights.
 #
-#   irm https://raw.githubusercontent.com/AMI2080/zspr/main/install.ps1 | iex
+#   irm https://zspr.abdelrhman.net/win | iex
 #
 # It uses .NET for the checksum and the ZIP file. In Windows PowerShell,
 # Get-FileHash and Expand-Archive are scripts, which Windows blocks by default.

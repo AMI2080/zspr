@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -187,7 +188,7 @@ func TestLogin(t *testing.T) {
 	if want := testNow.Add(50*time.Second + time.Hour); !tokens.Expiry.Equal(want) {
 		t.Errorf("expiry = %v, want %v", tokens.Expiry, want)
 	}
-	if !reflect.DeepEqual(tokens.Scopes, DefaultScopes) {
+	if !slices.Equal(tokens.Scopes, DefaultScopes) {
 		t.Errorf("scopes = %v", tokens.Scopes)
 	}
 	for _, want := range []string{f.url + "/device\n", "ABCD-1234", "Waiting"} {
@@ -209,7 +210,7 @@ func TestLoginScopes(t *testing.T) {
 		t.Errorf("requested scopes = %q", got)
 	}
 	// The response says what was granted.
-	if got := expectSignIn(t, credstore.Keyring(), "hush-refresh").Scopes; !reflect.DeepEqual(got, []string{"a.READ", "b.READ"}) {
+	if got := expectSignIn(t, credstore.Keyring(), "hush-refresh").Scopes; !slices.Equal(got, []string{"a.READ", "b.READ"}) {
 		t.Errorf("stored scopes = %v", got)
 	}
 }

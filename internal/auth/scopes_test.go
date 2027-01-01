@@ -1,9 +1,13 @@
 package auth
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/AMI2080/zspr/internal/credstore"
 )
 
 func TestPermissionScopes(t *testing.T) {
@@ -28,4 +32,18 @@ func TestPermissionScopes(t *testing.T) {
 	if n := len(slices.Compact(slices.Clone(all))); n != 86 || len(all) != n {
 		t.Errorf("all permissions = %d scopes, %d different ones, want 86", len(all), n)
 	}
+}
+
+// Windows rejects an entry of more than 2560 bytes, which the mock store in the
+// other tests does not. The tokens here are longer than Zoho's, which have 70 characters.
+func TestAllPermissionsFitInWindowsStore(t *testing.T) {
+	token := strings.Repeat("x", 200)
+	data, err := json.Marshal(credstore.Tokens{
+		RefreshToken: token, AccessToken: token, Expiry: time.Now(), DataCenter: "us",
+		Scopes: Permissions{Tests: true, Other: true, Delete: true}.Scopes(),
+	})
+	if err != nil || len(data) > 2560 {
+		t.Errorf("the entry has %d bytes, %v", len(data), err)
+	}
+	t.Logf("%d bytes", len(data))
 }

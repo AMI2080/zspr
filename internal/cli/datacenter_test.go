@@ -196,10 +196,68 @@ func TestQuestionCancelled(t *testing.T) {
 
 func TestDataCenterQuestion(t *testing.T) {
 	var out strings.Builder
-	code, err := askDataCenter(t.Context(), auth.ZohoDataCenters, strings.NewReader("zoho.com\n"), &out)
+	code, err := newPrompter(t.Context(), strings.NewReader("zoho.com\n"), &out).dataCenter(auth.ZohoDataCenters)
 	if code != "us" || err != nil {
 		t.Errorf("code = %q, error = %v", code, err)
 	}
 	checkOutput(t, "question", out.String(), "   1. zoho.com       United States\n")
 	checkOutput(t, "question", out.String(), "  10. zoho.sg        Singapore\n")
+}
+
+func TestPermissionQuestions(t *testing.T) {
+	const more = "Do you need more permissions? [y/N] "
+	const details = "Tests and objectives"
+	tests := []struct {
+		name    string
+		answers string
+		want    auth.Permissions
+		details bool
+	}{
+		{"default", "\n", auth.Permissions{}, false},
+		{"no", "No\n", auth.Permissions{}, false},
+		{"no input", "", auth.Permissions{}, false},
+		{"tests only", "y\ny\n\nn\n", auth.Permissions{Tests: true}, true},
+		{"everything", "Y\r\nyes\r\ny\r\ny", auth.Permissions{Tests: true, Other: true, Delete: true}, true},
+		{"unclear answer", "maybe\ny\nn\n?\nn\ny\n", auth.Permissions{Delete: true}, true},
+		{"input ends early", "y\ny\n", auth.Permissions{Tests: true}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out strings.Builder
+			got, err := newPrompter(t.Context(), strings.NewReader(tt.answers), &out).permissions()
+			if got != tt.want || err != nil {
+				t.Errorf("permissions = %+v, %v; want %+v", got, err, tt.want)
+			}
+			checkOutput(t, "questions", out.String(), more)
+			if strings.Contains(out.String(), details) != tt.details {
+				t.Errorf("questions = %q", out.String())
+			}
+		})
+	}
+}
+
+func TestChosenPermissions(t *testing.T) {
+	r, clientFile := newRegions(t)
+	scopes := func(answers string, args ...string) []string {
+		t.Helper()
+		r.settings.stdin = strings.NewReader(answers)
+		r.run(t, []string{"eu /oauth/v3/device/code", "eu /oauth/v3/device/token"},
+			append([]string{"auth", "login", "--client-file", clientFile}, args...)...)
+		tokens, err := credstore.Keyring().Tokens()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tokens.Scopes
+	}
+	all := auth.Permissions{Tests: true, Other: true, Delete: true}.Scopes()
+	if got := scopes("2\ny\ny\ny\ny\n"); !reflect.DeepEqual(got, all) {
+		t.Errorf("all permissions = %q", got)
+	}
+	if got := scopes("\n", "-dc", "eu"); !reflect.DeepEqual(got, auth.DefaultScopes) {
+		t.Errorf("default permissions = %q", got)
+	}
+	// --scope replaces the questions.
+	if got := scopes("2\ny\ny\ny\ny\n", "--scope", "a.READ"); !reflect.DeepEqual(got, []string{"a.READ"}) {
+		t.Errorf("--scope = %q", got)
+	}
 }

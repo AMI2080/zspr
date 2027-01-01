@@ -230,7 +230,8 @@ var scopeHints = map[auth.Source]string{
 	auth.AccessTokenEnv:  "the access token lacks a scope that this request needs. Set one that has it in ZSPR_ACCESS_TOKEN.",
 	auth.RefreshTokenEnv: "ZSPR_REFRESH_TOKEN lacks a scope that this request needs. Replace it with one that has it.",
 	auth.StoredSignIn: "your sign-in lacks a scope that this request needs. Find the scope in the Zoho Sprints API\n" +
-		"documentation, then run zspr auth login with --scope for it and for every other scope you need.\n" +
+		"documentation. Then run zspr auth login and choose more permissions, or use --scope for it and\n" +
+		"for every other scope you need.\n" +
 		"zspr auth status lists the scopes you have now.",
 }
 

@@ -18,17 +18,6 @@ import (
 	"github.com/AMI2080/zspr/internal/request"
 )
 
-// DefaultScopes are requested when the user does not choose scopes. Delete
-// scopes are left out on purpose.
-var DefaultScopes = []string{
-	"ZohoSprints.teams.READ",
-	"ZohoSprints.teamusers.READ",
-	"ZohoSprints.projects.READ", "ZohoSprints.projects.CREATE", "ZohoSprints.projects.UPDATE",
-	"ZohoSprints.sprints.READ", "ZohoSprints.sprints.CREATE", "ZohoSprints.sprints.UPDATE",
-	"ZohoSprints.items.READ", "ZohoSprints.items.CREATE", "ZohoSprints.items.UPDATE",
-	"ZohoSprints.release.READ", "ZohoSprints.release.CREATE", "ZohoSprints.release.UPDATE",
-}
-
 const (
 	minPollInterval   = 5 * time.Second
 	maxPollInterval   = time.Minute

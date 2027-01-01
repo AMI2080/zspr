@@ -8,11 +8,13 @@ import (
 	"io"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/AMI2080/zspr/internal/auth"
 )
@@ -39,14 +41,14 @@ func newLoginCommand(s settings) *cobra.Command {
 		Short: "Sign in to Zoho from the browser",
 		Long: "Sign in to Zoho from the browser and store the credentials for later commands.\n\n" +
 			"Zoho keeps each account in one data center. The command asks for yours, unless you\n" +
-			"set --dc.\n\n" +
+			"set --data-center, or -dc for short.\n\n" +
 			"Releases of zspr include a Zoho client. To use your own, import it once from a\n" +
 			"client file. It is stored for later sign-ins, so you can then delete the file.",
 		Example: `  # Sign in
   zspr auth login
 
   # Sign in with an account on zoho.com, without the question
-  zspr auth login --dc us
+  zspr auth login -dc us
 
   # Sign in with your own Zoho client
   zspr auth login --client-file ./zspr-client.json
@@ -67,7 +69,7 @@ func newLoginCommand(s settings) *cobra.Command {
 			if _, err := auth.NewLogin(s.authConfig(cmd), opts); err != nil {
 				return err
 			}
-			if !cmd.Flags().Changed("dc") && s.stdin != nil {
+			if !cmd.Flags().Changed("data-center") && s.stdin != nil {
 				var err error
 				if opts.DataCenter, err = askDataCenter(cmd.Context(), s.dataCenters, s.stdin, cmd.ErrOrStderr()); err != nil {
 					return runtimeError(cmd.Context(), err)
@@ -88,14 +90,35 @@ func newLoginCommand(s settings) *cobra.Command {
 
 	flags := cmd.Flags()
 	flags.SortFlags = false
+	flags.SetNormalizeFunc(func(_ *pflag.FlagSet, name string) pflag.NormalizedName {
+		if name == "dc" {
+			name = "data-center"
+		}
+		return pflag.NormalizedName(name)
+	})
 	flags.StringVar(&clientFile, "client-file", "", "use your own Zoho client, from the JSON file at `path`")
 	flags.BoolVar(&opts.BuiltInClient, "built-in-client", false, "use the client in this release again, instead of your own")
-	flags.StringVar(&opts.DataCenter, "dc", "", "the data center of your account, as a `code`: us, eu, in, au, jp, ca, sa, uk, ae, or sg")
+	flags.StringVar(&opts.DataCenter, "data-center", "", "the data center of your account, as a `code`; short form: -dc. Use us, eu, in, au, jp, ca, sa, uk, ae, or sg")
 	flags.StringArrayVar(&opts.Scopes, "scope", nil, "request this `scope` instead of the default ones; repeatable")
 	flags.BoolVar(&noBrowser, "no-browser", false, "print the link and code without opening a browser")
 	flags.BoolVar(&opts.InsecureStorage, "insecure-storage", false, "store the credentials in an unencrypted file")
 	cmd.MarkFlagsMutuallyExclusive("client-file", "built-in-client")
 	return cmd
+}
+
+// expandShortDataCenter turns -dc of zspr auth login into --dc. Cobra would read
+// it as the option -d with the value "c".
+func expandShortDataCenter(args []string) []string {
+	if len(args) < 2 || args[0] != "auth" || args[1] != "login" {
+		return args
+	}
+	args = slices.Clone(args)
+	for i, arg := range args {
+		if arg == "-dc" || strings.HasPrefix(arg, "-dc=") {
+			args[i] = "-" + arg
+		}
+	}
+	return args
 }
 
 // askDataCenter returns the code that the user chooses, or "" if there is no

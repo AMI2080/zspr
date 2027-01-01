@@ -162,6 +162,9 @@ func TestChosenDataCenter(t *testing.T) {
 	r.run(t, direct, "auth", "login", "--client-file", clientFile, "--dc", "eu")
 	checkOutput(t, "stdout", r.run(t, []string{"eu-api /zsapi/teams/"}, "auth", "status"), "Data center:   Europe (eu)\n")
 
+	for _, option := range [][]string{{"--data-center", "eu"}, {"--dc", "eu"}, {"-dc", "eu"}, {"-dc=eu"}} {
+		r.run(t, direct, append([]string{"auth", "login"}, option...)...)
+	}
 	for _, answers := range []string{"2\n", "\n9\nEU\r\n", "eu"} {
 		r.settings.stdin = strings.NewReader(answers)
 		r.run(t, direct, "auth", "login")

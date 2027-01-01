@@ -14,7 +14,7 @@ Sign in from the browser with a Zoho account from any data center except China:
 zspr auth login
 ```
 
-The command asks for the data center of your account. To skip the question, add for example `--dc us`.
+The command asks for the data center of your account. To skip the question, add for example `--data-center us`, or `-dc us` for short.
 
 Releases include a Zoho client for this. Builds from source do not, so pass your own the first time with `zspr auth login --client-file ./zspr-client.json`. The [setup guide](docs/setup.md#use-your-own-zoho-client) explains how to create one.
 

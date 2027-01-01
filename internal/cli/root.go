@@ -105,7 +105,7 @@ func Execute(ctx context.Context, build Build, args []string, getenv func(string
 
 func execute(ctx context.Context, s settings, args []string, stdout, stderr io.Writer) int {
 	root := newRootCommand(s)
-	root.SetArgs(args)
+	root.SetArgs(expandShortDataCenter(args))
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 

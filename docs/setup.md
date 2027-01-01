@@ -162,7 +162,7 @@ zspr auth login
 4. Read the requested permissions and accept them.
 5. Return to the terminal and wait for the success message. Do not close the terminal before you see it.
 
-The code works for a few minutes only. To open the link yourself, add `--no-browser` to the command. To skip the question, add the code of your data center from section 7, such as `--dc us`.
+The code works for a few minutes only. To open the link yourself, add `--no-browser` to the command. To skip the question, add the code of your data center from section 7, such as `--data-center us`, or `-dc us` for short.
 
 The tool keeps your sign-in details in the secure store of your system: Windows Credential Manager, macOS Keychain, or Linux Secret Service.
 

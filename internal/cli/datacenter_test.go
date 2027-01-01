@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -247,13 +248,16 @@ func TestChosenPermissions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		slices.Sort(tokens.Scopes) // They are stored in another order.
 		return tokens.Scopes
 	}
 	all := auth.Permissions{Tests: true, Other: true, Delete: true}.Scopes()
+	slices.Sort(all)
+	defaults := slices.Sorted(slices.Values(auth.DefaultScopes))
 	if got := scopes("2\ny\ny\ny\ny\n"); !reflect.DeepEqual(got, all) {
 		t.Errorf("all permissions = %q", got)
 	}
-	if got := scopes("\n", "-dc", "eu"); !reflect.DeepEqual(got, auth.DefaultScopes) {
+	if got := scopes("\n", "-dc", "eu"); !reflect.DeepEqual(got, defaults) {
 		t.Errorf("default permissions = %q", got)
 	}
 	// --scope replaces the questions.

@@ -40,7 +40,7 @@ type Tokens struct {
 	RefreshToken string    `json:"refresh_token"`
 	AccessToken  string    `json:"access_token"`
 	Expiry       time.Time `json:"expiry"` // When AccessToken expires.
-	Scopes       []string  `json:"scopes"`
+	Scopes       ScopeList `json:"scopes"`
 
 	// DataCenter is the code of the one that the account belongs to. Empty means
 	// the default one, as in sign-ins from before zspr supported others.

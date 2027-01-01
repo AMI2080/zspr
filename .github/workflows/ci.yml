@@ -117,6 +117,73 @@ jobs:
             dist/checksums.txt
           if-no-files-found: error
           retention-days: 1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unix-archives
+          path: |
+            dist/*_linux_amd64.tar.gz
+            dist/*_darwin_arm64.tar.gz
+            dist/checksums.txt
+          if-no-files-found: error
+          retention-days: 1
+
+  shell-installer:
+    needs: packages
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      ZSPR_RELEASES_URL: http://127.0.0.1:8098
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: unix-archives
+          path: files
+      # The same addresses as on the releases page.
+      - name: Start a local releases page
+        run: |
+          archive=$(basename files/zspr_*_linux_amd64.tar.gz)
+          version=${archive#zspr_}
+          version=${version%_linux_amd64.tar.gz}
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          mkdir -p site/latest/download "site/download/$version" site/download/v0.0.0
+          cp files/checksums.txt site/latest/download/
+          cp files/* "site/download/$version/"
+          # A release whose files do not match their checksums.
+          sed "s/$version/v0.0.0/" files/checksums.txt > site/download/v0.0.0/checksums.txt
+          for target in linux_amd64 darwin_arm64; do
+            echo changed > "site/download/v0.0.0/zspr_v0.0.0_$target.tar.gz"
+          done
+          cp install.sh site/
+          python3 -m http.server 8098 --bind 127.0.0.1 --directory site > server.log 2>&1 &
+          curl -sS --retry 10 --retry-delay 1 --retry-connrefused -o /dev/null "$ZSPR_RELEASES_URL"
+      - name: Reject a changed file
+        run: |
+          curl -fsSL "$ZSPR_RELEASES_URL/install.sh" | sh -s -- v0.0.0 2> error.txt && exit 1
+          grep -F "checksum of the download is wrong" error.txt
+          [ ! -e /usr/local/bin/zspr ]
+      - name: Install, then install again
+        run: |
+          for version in "" "$VERSION"; do
+            curl -fsSL "$ZSPR_RELEASES_URL/install.sh" | sh -s -- $version
+            /usr/local/bin/zspr --version | grep -F "$VERSION"
+          done
+      - name: Install without sudo
+        run: |
+          curl -fsSL "$ZSPR_RELEASES_URL/install.sh" | ZSPR_INSTALL_DIR="$HOME/my tools/bin" sh
+          "$HOME/my tools/bin/zspr" --version | grep -F "$VERSION"
+      # It has BusyBox and wget instead of curl, and no sudo.
+      - name: Install on Alpine Linux
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm --network host -e ZSPR_RELEASES_URL alpine:latest sh -euc '
+            wget -qO- "$ZSPR_RELEASES_URL/install.sh" | sh
+            zspr --version' | tee alpine.txt
+          grep -F "zspr version $VERSION" alpine.txt
 
   windows-installer:
     needs: packages

@@ -11,7 +11,11 @@ You need:
 
 Copy the commands as they are. Replace example values, such as `123`, with your own.
 
-## Install on Windows with one command
+## Install with one command
+
+The command downloads the latest release, checks the file against `checksums.txt`, and installs `zspr`. If the check fails, it installs nothing. To update `zspr`, run the command again. You can read the script for [Windows](../install.ps1) or [macOS and Linux](../install.sh) first.
+
+### With PowerShell on Windows
 
 Open PowerShell and run:
 
@@ -19,7 +23,7 @@ Open PowerShell and run:
 irm https://raw.githubusercontent.com/AMI2080/zspr/main/install.ps1 | iex
 ```
 
-The command downloads the latest release, checks the file against `checksums.txt`, and installs `zspr` for your Windows account. If the check fails, it installs nothing. You do not need administrator rights. To update `zspr`, run the command again. You can [read the script](../install.ps1) first.
+This installs `zspr` for your Windows account. You do not need administrator rights.
 
 Windows normally shows no SmartScreen warning this way, because the browser does not download the file. The file is still not digitally signed.
 
@@ -29,7 +33,33 @@ To install another release, such as a test version, give its name:
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/AMI2080/zspr/main/install.ps1))) -Version v0.1.0
 ```
 
-Then continue with [step 4](#4-sign-in). If the command does not work, or you use macOS or Linux, start with step 1.
+### With Terminal on macOS or Linux
+
+Open Terminal and run:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AMI2080/zspr/main/install.sh | sh
+```
+
+This installs `zspr` in `/usr/local/bin`. Enter your computer password if asked. On macOS, you normally see no Gatekeeper warning this way, because the browser does not download the file. The file is still not digitally signed.
+
+To install another release, such as a test version, give its name:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AMI2080/zspr/main/install.sh | sh -s -- v0.1.0
+```
+
+If you cannot use `sudo`, choose a folder of your own that is in your `PATH`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AMI2080/zspr/main/install.sh | ZSPR_INSTALL_DIR="$HOME/.local/bin" sh
+```
+
+On Linux, use either this command or the `.deb` or `.rpm` package from step 1, not both.
+
+### Next step
+
+Continue with [step 4](#4-sign-in). If the command does not work, start with step 1.
 
 ## 1. Download the tool
 

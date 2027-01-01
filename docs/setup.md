@@ -224,7 +224,21 @@ zspr api zsapi/team/123/projects/ --method POST --form "name=Customer Portal" --
 
 The preview shows the method, the full URL, and the data. It also works before you sign in. It hides your access token, but it shows the values you typed. Read them before you share the preview.
 
-Always preview `POST` and `DELETE` requests first. When you remove `--dry-run`, the tool sends the request and can change real data.
+Always preview a request that is not a `GET` first. When you remove `--dry-run`, the tool sends the request and can change real data.
+
+### Change data
+
+The Zoho Sprints API documentation gives the method, the address, and the scope (permission) of each request. Put the JSON data in a file:
+
+```text
+zspr api zsapi/team/123/projects/456/testcases/789/ --method PATCH --json-file changes.json --dry-run
+```
+
+`PATCH` accepts `--json-file` or `--form`. `PUT` accepts only `--json-file`.
+
+The scopes for tests, objectives, and extension data are not in the default sign-in. Sign in again with `--scope` for each scope you need. These scopes replace the default ones, so include every scope you use.
+
+Changes to extension data also need `--if-match` with the `ETag` value from the last time you read the data. If someone changed the data after that, Zoho returns error `412` and changes nothing. Read the data again and use the new `ETag`.
 
 ### Sign out
 
@@ -246,11 +260,11 @@ Each command ends with an exit code. To see it, run one of these immediately aft
 | Code | Meaning | What to do |
 | --- | --- | --- |
 | `0` | Success. | Nothing. There is no output if the response is empty. |
-| `1` | A connection, timeout, or local storage problem. | Read the message and check your connection. For `POST` or `DELETE`, look in Zoho Sprints before you try again. The request may have worked. |
+| `1` | A connection, timeout, or local storage problem. | Read the message and check your connection. For any method except `GET`, look in Zoho Sprints before you try again. The request may have worked. |
 | `2` | The command or its settings are not correct. | Read the message. Add `--help` to the command to see its options, for example `zspr api --help`. Write each field as `key=value`. |
 | `3` | Zoho returned an error or a redirect. | Read the response. `403` can mean a missing permission. `7421` means too many requests: wait, then try again. |
 | `4` | You need to sign in, your sign-in is no longer valid, or it lacks a scope (permission). | Follow the hint in the message. In most cases, run `zspr auth login`. |
-| `130` | You cancelled with Ctrl+C. | For `POST` or `DELETE`, look in Zoho Sprints first. The request may have worked. Then run the command again when you are ready. |
+| `130` | You cancelled with Ctrl+C. | For any method except `GET`, look in Zoho Sprints first. The request may have worked. Then run the command again when you are ready. |
 
 The tool does not send a failed request again. Zoho Sprints allows 30 requests per minute.
 

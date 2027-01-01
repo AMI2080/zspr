@@ -25,6 +25,8 @@ const (
 var allowedBodies = map[string][]BodyFormat{
 	http.MethodGet:    nil,
 	http.MethodPost:   {FormBody, MultipartBody, JSONBody},
+	http.MethodPut:    {JSONBody},
+	http.MethodPatch:  {FormBody, JSONBody},
 	http.MethodDelete: {FormBody},
 }
 
@@ -47,7 +49,7 @@ type BodyInput struct {
 func ParseMethod(raw string) (string, error) {
 	method := strings.ToUpper(raw)
 	if _, ok := allowedBodies[method]; !ok {
-		return "", fmt.Errorf("unsupported method %q: use GET, POST, or DELETE", raw)
+		return "", fmt.Errorf("unsupported method %q: use GET, POST, PUT, PATCH, or DELETE", raw)
 	}
 	return method, nil
 }

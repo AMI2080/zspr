@@ -331,6 +331,12 @@ This happens when you delete something or use a part of Zoho Sprints that the de
 
 Run `zspr auth login` again and answer `y` to "Do you need more permissions?". Your answers add to the default permissions of that sign-in only, so give them again the next time you sign in.
 
+To get every permission without these questions, add `--all-scopes`. This includes deleting data, so use it only if you need it:
+
+```text
+zspr auth login --all-scopes
+```
+
 To choose the exact scopes, use `--scope` instead. It replaces all default scopes, so repeat the option for every scope you need:
 
 ```text

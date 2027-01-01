@@ -126,6 +126,7 @@ func TestLoginExitCodes(t *testing.T) {
 		{"scope rejected by Zoho", []string{"--client-file", clientFile, "--scope", "a"}, exitUsage, "--scope"},
 		{"no client", nil, exitAuth, "--client-file"},
 		{"no built-in client", []string{"--built-in-client"}, exitUsage, "no built-in client"},
+		{"two choices of scopes", []string{"--all-scopes", "--scope", "a"}, exitUsage, "all-scopes"},
 		{"two clients", []string{"--built-in-client", "--client-file", clientFile}, exitUsage, "built-in-client"},
 	}
 	for _, tt := range tests {

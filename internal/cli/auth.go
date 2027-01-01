@@ -31,6 +31,7 @@ func newLoginCommand(s settings) *cobra.Command {
 	var (
 		opts       auth.LoginOptions
 		clientFile string
+		allScopes  bool
 		noBrowser  bool
 	)
 	cmd := &cobra.Command{
@@ -40,7 +41,7 @@ func newLoginCommand(s settings) *cobra.Command {
 			"Zoho keeps each account in one data center. The command asks for yours, unless you\n" +
 			"set --data-center, or -dc for short.\n\n" +
 			"It also asks if you need more permissions than the default ones, which cannot delete\n" +
-			"anything. To choose the exact scopes instead, set --scope.\n\n" +
+			"anything. To skip that question, set --all-scopes, or --scope for exact scopes.\n\n" +
 			"Releases of zspr include a Zoho client. To use your own, import it once from a\n" +
 			"client file. It is stored for later sign-ins, so you can then delete the file.",
 		Example: `  # Sign in
@@ -52,12 +53,18 @@ func newLoginCommand(s settings) *cobra.Command {
   # Sign in with your own Zoho client
   zspr auth login --client-file ./zspr-client.json
 
+  # Ask for every permission, including deleting data
+  zspr auth login --all-scopes
+
   # Choose the scopes, replacing the default ones
   zspr auth login --scope ZohoSprints.teams.READ --scope ZohoSprints.release.DELETE`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if cmd.Flags().Changed("client-file") {
 				opts.ClientFile = &clientFile
+			}
+			if allScopes {
+				opts.Scopes = auth.AllPermissions.Scopes()
 			}
 			if !noBrowser {
 				opts.OpenBrowser = s.openBrowser
@@ -98,9 +105,11 @@ func newLoginCommand(s settings) *cobra.Command {
 	flags.BoolVar(&opts.BuiltInClient, "built-in-client", false, "use the client in this release again, instead of your own")
 	flags.StringVar(&opts.DataCenter, "data-center", "", "the data center of your account, as a `code`; short form: -dc. Use us, eu, in, au, jp, ca, sa, uk, ae, or sg")
 	flags.StringArrayVar(&opts.Scopes, "scope", nil, "request this `scope` instead of the default ones; repeatable")
+	flags.BoolVar(&allScopes, "all-scopes", false, "request every permission in Zoho Sprints, including deleting data")
 	flags.BoolVar(&noBrowser, "no-browser", false, "print the link and code without opening a browser")
 	flags.BoolVar(&opts.InsecureStorage, "insecure-storage", false, "store the credentials in an unencrypted file")
 	cmd.MarkFlagsMutuallyExclusive("client-file", "built-in-client")
+	cmd.MarkFlagsMutuallyExclusive("scope", "all-scopes")
 	return cmd
 }
 
@@ -113,7 +122,7 @@ func askLoginQuestions(cmd *cobra.Command, s settings, opts *auth.LoginOptions) 
 			return err
 		}
 	}
-	if !cmd.Flags().Changed("scope") {
+	if len(opts.Scopes) == 0 {
 		chosen, err := p.permissions()
 		if err != nil {
 			return err

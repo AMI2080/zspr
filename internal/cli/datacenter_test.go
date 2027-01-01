@@ -251,7 +251,7 @@ func TestChosenPermissions(t *testing.T) {
 		slices.Sort(tokens.Scopes) // They are stored in another order.
 		return tokens.Scopes
 	}
-	all := auth.Permissions{Tests: true, Other: true, Delete: true}.Scopes()
+	all := auth.AllPermissions.Scopes()
 	slices.Sort(all)
 	defaults := slices.Sorted(slices.Values(auth.DefaultScopes))
 	if got := scopes("2\ny\ny\ny\ny\n"); !reflect.DeepEqual(got, all) {
@@ -260,7 +260,10 @@ func TestChosenPermissions(t *testing.T) {
 	if got := scopes("\n", "-dc", "eu"); !reflect.DeepEqual(got, defaults) {
 		t.Errorf("default permissions = %q", got)
 	}
-	// --scope replaces the questions.
+	// --all-scopes and --scope replace the questions about permissions.
+	if got := scopes("2\nn\n", "--all-scopes"); !reflect.DeepEqual(got, all) {
+		t.Errorf("--all-scopes = %q", got)
+	}
 	if got := scopes("2\ny\ny\ny\ny\n", "--scope", "a.READ"); !reflect.DeepEqual(got, []string{"a.READ"}) {
 		t.Errorf("--scope = %q", got)
 	}

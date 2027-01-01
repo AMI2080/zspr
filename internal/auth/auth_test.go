@@ -20,6 +20,7 @@ import (
 	"github.com/AMI2080/zspr/internal/client"
 	"github.com/AMI2080/zspr/internal/credstore"
 	"github.com/AMI2080/zspr/internal/request"
+	"github.com/AMI2080/zspr/internal/testdir"
 )
 
 func TestMain(m *testing.M) {
@@ -56,7 +57,7 @@ type fixture struct {
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	keyring.MockInit()
-	f := &fixture{dir: t.TempDir(), status: 200, response: success, onRefresh: func() {}}
+	f := &fixture{dir: testdir.New(t), status: 200, response: success, onRefresh: func() {}}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.refreshes.Add(1)
 		if r.Method != http.MethodPost || r.RequestURI != "/oauth/v2/token" {

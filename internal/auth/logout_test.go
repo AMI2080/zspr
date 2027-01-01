@@ -15,6 +15,7 @@ import (
 
 	"github.com/AMI2080/zspr/internal/client"
 	"github.com/AMI2080/zspr/internal/credstore"
+	"github.com/AMI2080/zspr/internal/testdir"
 )
 
 // logoutFixture is a stored sign-in and a fake revocation endpoint. Every secret
@@ -33,7 +34,7 @@ type logoutFixture struct {
 func newLogoutFixture(t *testing.T) *logoutFixture {
 	t.Helper()
 	keyring.MockInit()
-	f := &logoutFixture{dir: t.TempDir(), status: 200, onRevoke: func() {}}
+	f := &logoutFixture{dir: testdir.New(t), status: 200, onRevoke: func() {}}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.revoked++
 		if r.Method != http.MethodPost || r.RequestURI != "/oauth/v2/revoke/token" {

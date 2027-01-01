@@ -1,6 +1,10 @@
 # zspr
 
-A command-line tool for the Zoho Sprints API. It is in early development.
+A command-line tool for the Zoho Sprints API. It is an independent project, not a Zoho product.
+
+## Install
+
+Download the file for your computer from the [latest release](https://github.com/AMI2080/zspr/releases/latest). The [setup guide](docs/setup.md) explains each step for Windows, macOS, and Linux.
 
 ## Usage
 
@@ -53,3 +57,7 @@ go test ./...
 go vet ./...
 go run ./cmd/zspr --help
 ```
+
+## License
+
+[MIT](LICENSE). Releases also include the software listed in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).

@@ -13,6 +13,7 @@ import (
 
 	"github.com/AMI2080/zspr/internal/auth"
 	"github.com/AMI2080/zspr/internal/credstore"
+	"github.com/AMI2080/zspr/internal/testdir"
 )
 
 // Replies of the live API.
@@ -69,7 +70,7 @@ func newStatusFixture(t *testing.T) *statusFixture {
 	}
 	api, accounts := serve("API", &f.api), serve("accounts", &f.accounts)
 
-	dir := t.TempDir()
+	dir := testdir.New(t)
 	f.env = map[string]string{"ZSPR_ACCOUNTS_URL": accounts}
 	f.settings = testSettings(f.env)
 	f.settings.trustedAPIURL = api

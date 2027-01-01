@@ -19,6 +19,7 @@ import (
 
 	"github.com/AMI2080/zspr/internal/client"
 	"github.com/AMI2080/zspr/internal/credstore"
+	"github.com/AMI2080/zspr/internal/testdir"
 )
 
 const (
@@ -51,7 +52,7 @@ type loginFixture struct {
 func newLoginFixture(t *testing.T, polls ...string) *loginFixture {
 	t.Helper()
 	keyring.MockInit()
-	f := &loginFixture{env: map[string]string{}, dir: t.TempDir(), now: testNow, startStatus: 200, polls: polls, onPoll: func() {}}
+	f := &loginFixture{env: map[string]string{}, dir: testdir.New(t), now: testNow, startStatus: 200, polls: polls, onPoll: func() {}}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.URL.RawQuery != "" {
 			t.Errorf("received %s %s", r.Method, r.RequestURI)
@@ -109,7 +110,7 @@ func newLoginFixture(t *testing.T, polls ...string) *loginFixture {
 
 func writeClientFile(t *testing.T, content string) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "zspr client.json")
+	path := filepath.Join(testdir.New(t), "zspr client.json")
 	check(t, os.WriteFile(path, []byte(content), 0o600))
 	return path
 }
@@ -590,7 +591,7 @@ func TestFailedSaveKeepsPreviousSignIn(t *testing.T) {
 	// Saving tokens without a refresh token fails after the client was saved.
 	newClient, badTokens := credstore.Client{ID: "new", Secret: "new"}, credstore.Tokens{}
 	keyring.MockInit()
-	dir := t.TempDir()
+	dir := testdir.New(t)
 	for _, store := range []*credstore.Store{credstore.Keyring(), credstore.File(dir)} {
 		check(t, store.SaveClient(credstore.Client{ID: "id", Secret: "hush-client"}))
 		check(t, store.SaveTokens(credstore.Tokens{RefreshToken: "hush-old"}))

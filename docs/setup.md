@@ -1,7 +1,5 @@
 # Set up and use `zspr`
 
-> **Note:** `zspr` is not released yet. This guide describes the planned behavior of `v0.1.0`, which can change before release.
-
 `zspr` sends requests to Zoho Sprints from a terminal. Each person signs in with their own Zoho account, and the tool has the same permissions as that account. This version supports accounts in the Saudi Arabia data center only.
 
 ## Before you start

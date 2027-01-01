@@ -12,12 +12,13 @@ import (
 	"time"
 
 	"github.com/AMI2080/zspr/internal/client"
+	"github.com/AMI2080/zspr/internal/testdir"
 )
 
 const fixtureToken = "fixture-token"
 
 func TestAPIPreview(t *testing.T) {
-	jsonFile := filepath.Join(t.TempDir(), "my payload.json")
+	jsonFile := filepath.Join(testdir.New(t), "my payload.json")
 	if err := os.WriteFile(jsonFile, []byte("{ \"name\": \"بوابة\" }"), 0o600); err != nil {
 		t.Fatal(err)
 	}

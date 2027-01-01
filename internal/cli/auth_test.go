@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/AMI2080/zspr/internal/credstore"
+	"github.com/AMI2080/zspr/internal/testdir"
 )
 
 const (
@@ -56,7 +57,7 @@ func newServers(t *testing.T, accessToken string, expiry time.Time) *servers {
 	}))
 	t.Cleanup(accounts.Close)
 
-	dir := t.TempDir()
+	dir := testdir.New(t)
 	s.accounts = accounts.URL
 	s.settings = testSettings(map[string]string{"ZSPR_ACCOUNTS_URL": accounts.URL})
 	s.settings.trustedAPIURL = api.URL

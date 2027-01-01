@@ -15,6 +15,7 @@ import (
 	"github.com/zalando/go-keyring"
 
 	"github.com/AMI2080/zspr/internal/credstore"
+	"github.com/AMI2080/zspr/internal/testdir"
 )
 
 // newLoginServer approves the first poll. It calls started when a sign-in begins.
@@ -36,10 +37,10 @@ func newLoginServer(t *testing.T, started func()) string {
 func loginSettings(t *testing.T, accounts string) (s settings, clientFile string) {
 	t.Helper()
 	keyring.MockInit()
-	dir := t.TempDir()
+	dir := testdir.New(t)
 	s = testSettings(map[string]string{"ZSPR_ACCOUNTS_URL": accounts})
 	s.storeDir = func() (string, error) { return dir, nil }
-	clientFile = filepath.Join(t.TempDir(), "client.json")
+	clientFile = filepath.Join(testdir.New(t), "client.json")
 	err := os.WriteFile(clientFile, []byte(`{"client_id":"id","client_secret":"secret-client"}`), 0o600)
 	if err != nil {
 		t.Fatal(err)

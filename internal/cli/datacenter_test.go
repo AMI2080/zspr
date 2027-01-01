@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -153,4 +154,52 @@ func TestStoredDataCenter(t *testing.T) {
 		t.Errorf("exit code = %d, requests = %q", code, r.requests)
 	}
 	checkOutput(t, "stderr", stderr, "does not know the data center")
+}
+
+func TestChosenDataCenter(t *testing.T) {
+	direct := []string{"eu /oauth/v3/device/code", "eu /oauth/v3/device/token"}
+	r, clientFile := newRegions(t)
+	r.run(t, direct, "auth", "login", "--client-file", clientFile, "--dc", "eu")
+	checkOutput(t, "stdout", r.run(t, []string{"eu-api /zsapi/teams/"}, "auth", "status"), "Data center:   Europe (eu)\n")
+
+	for _, option := range [][]string{{"--data-center", "eu"}, {"--dc", "eu"}, {"-dc", "eu"}, {"-dc=eu"}} {
+		r.run(t, direct, append([]string{"auth", "login"}, option...)...)
+	}
+	for _, answers := range []string{"2\n", "\n9\nEU\r\n", "eu"} {
+		r.settings.stdin = strings.NewReader(answers)
+		r.run(t, direct, "auth", "login")
+	}
+	// Without an answer, the sign-in starts where the client is registered.
+	r.settings.stdin = strings.NewReader("")
+	r.run(t, []string{"sa /oauth/v3/device/code", "sa /oauth/v3/device/token", "eu /oauth/v3/device/token"}, "auth", "login")
+
+	// A wrong option is reported before the question.
+	r.settings.stdin = strings.NewReader("2\n")
+	code, _, stderr := runWith(t.Context(), r.settings, "auth", "login", "--dc", "mars")
+	if code != exitUsage || strings.Contains(stderr, "Which address") {
+		t.Errorf("exit code = %d, stderr = %q", code, stderr)
+	}
+	checkOutput(t, "stderr", stderr, "unknown data center: use one of sa, eu")
+}
+
+func TestQuestionCancelled(t *testing.T) {
+	r, clientFile := newRegions(t)
+	in, out := io.Pipe() // Never answers.
+	defer out.Close()
+	r.settings.stdin = in
+	ctx, cancel := context.WithCancel(t.Context())
+	time.AfterFunc(50*time.Millisecond, cancel)
+	if code, _, stderr := runWith(ctx, r.settings, "auth", "login", "--client-file", clientFile); code != exitCancelled || len(r.requests) != 0 {
+		t.Errorf("exit code = %d, requests = %q, stderr = %q", code, r.requests, stderr)
+	}
+}
+
+func TestDataCenterQuestion(t *testing.T) {
+	var out strings.Builder
+	code, err := askDataCenter(t.Context(), auth.ZohoDataCenters, strings.NewReader("zoho.com\n"), &out)
+	if code != "us" || err != nil {
+		t.Errorf("code = %q, error = %v", code, err)
+	}
+	checkOutput(t, "question", out.String(), "   1. zoho.com       United States\n")
+	checkOutput(t, "question", out.String(), "  10. zoho.sg        Singapore\n")
 }

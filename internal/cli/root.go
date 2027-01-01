@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -44,6 +45,7 @@ type settings struct {
 	getenv      func(string) string
 	http        *client.Client
 	dataCenters auth.DataCenters
+	stdin       io.Reader // nil if no person can answer questions.
 	storeDir    func() (string, error)
 	now         func() time.Time
 	openBrowser func(url string) error
@@ -84,7 +86,12 @@ func (b Build) client() credstore.Client {
 // Execute runs zspr with args and returns the process exit code. Cancelling ctx
 // stops a request in progress. Environment variables are read through getenv.
 func Execute(ctx context.Context, build Build, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+	var stdin io.Reader
+	if info, err := os.Stdin.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
+		stdin = os.Stdin
+	}
 	return execute(ctx, settings{
+		stdin:       stdin,
 		build:       build,
 		getenv:      getenv,
 		http:        client.New(client.DefaultTimeout),
@@ -98,7 +105,7 @@ func Execute(ctx context.Context, build Build, args []string, getenv func(string
 
 func execute(ctx context.Context, s settings, args []string, stdout, stderr io.Writer) int {
 	root := newRootCommand(s)
-	root.SetArgs(args)
+	root.SetArgs(expandShortDataCenter(args))
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 

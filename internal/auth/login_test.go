@@ -642,3 +642,12 @@ func TestLoginWarnsAboutEnvironment(t *testing.T) {
 		t.Errorf("warnings = %q", f.warnings)
 	}
 }
+
+func TestClientNotEnabledInChosenDataCenter(t *testing.T) {
+	f := newLoginFixture(t, approved)
+	f.opts.DataCenter = "us"
+	f.start = map[string]any{"error": "invalid_client"}
+	if _, err := f.run(t.Context(), t); err == nil || !strings.Contains(err.Error(), "United States data center (invalid_client)") {
+		t.Errorf("error = %v", err)
+	}
+}

@@ -41,7 +41,7 @@ Zoho limits how often an access token can be requested. A job that makes many ca
 | `1` | Connection, timeout, local storage, or other runtime failure. |
 | `2` | Invalid usage or configuration. |
 | `3` | The API returned an error or a redirect. |
-| `4` | Credentials are missing or were rejected. |
+| `4` | Credentials are missing, were rejected, or lack a scope. |
 | `130` | Cancelled with Ctrl+C. |
 
 ## Development

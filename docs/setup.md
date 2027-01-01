@@ -212,7 +212,7 @@ Each command ends with an exit code. To see it, run one of these immediately aft
 | `1` | A connection, timeout, or local storage problem. | Read the message and check your connection. For `POST` or `DELETE`, look in Zoho Sprints before you try again. The request may have worked. |
 | `2` | The command or its settings are not correct. | Read the message. Add `--help` to the command to see its options, for example `zspr api --help`. Write each field as `key=value`. |
 | `3` | Zoho returned an error or a redirect. | Read the response. `403` can mean a missing permission. `7421` means too many requests: wait, then try again. |
-| `4` | You need to sign in, sign-in was refused, or it is no longer valid. | Run `zspr auth login`. If that does not help, follow the steps in the message. |
+| `4` | You need to sign in, your sign-in is no longer valid, or it lacks a scope (permission). | Follow the hint in the message. In most cases, run `zspr auth login`. |
 | `130` | You cancelled with Ctrl+C. | For `POST` or `DELETE`, look in Zoho Sprints first. The request may have worked. Then run the command again when you are ready. |
 
 The tool does not send a failed request again. Zoho Sprints allows 30 requests per minute.
@@ -225,9 +225,15 @@ The Zoho client in your version was replaced. Download the [latest version](http
 
 Close the terminal and open it again. If this does not help, repeat step 3.
 
-### You need permission to delete
+### Your sign-in lacks a scope
 
-The default scopes do not include delete. Ask your administrator which `--scope` values to use with `zspr auth login`. `--scope` replaces all default scopes, so repeat the option for every scope you need.
+This happens when you delete something or use a part of Zoho Sprints that the default scopes do not cover, such as epics or expenses. The [Zoho Sprints API documentation](https://sprints.zoho.com/apidoc.html) shows the scope for each request.
+
+Sign in again with `--scope`. It replaces all default scopes, so repeat the option for every scope you need:
+
+```text
+zspr auth login --scope ZohoSprints.teams.READ --scope ZohoSprints.epic.READ
+```
 
 ### Git Bash changes the request path
 

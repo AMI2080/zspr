@@ -29,6 +29,7 @@ type servers struct {
 	store     *credstore.Store
 	accounts  string
 	apiStatus int
+	apiBody   string // Empty echoes the Authorization header.
 	onAPI     func()
 	apiTokens chan string // The Authorization header of each API request.
 	refreshes atomic.Int32
@@ -41,6 +42,10 @@ func newServers(t *testing.T, accessToken string, expiry time.Time) *servers {
 		s.apiTokens <- strings.TrimPrefix(r.Header.Get("Authorization"), "Zoho-oauthtoken ")
 		s.onAPI()
 		w.WriteHeader(s.apiStatus)
+		if s.apiBody != "" {
+			fmt.Fprint(w, s.apiBody)
+			return
+		}
 		fmt.Fprint(w, "echo ", r.Header.Get("Authorization"))
 	}))
 	t.Cleanup(api.Close)
@@ -110,6 +115,33 @@ func TestRejectedStoredToken(t *testing.T) {
 			tokens, err := s.store.Tokens()
 			if err != nil || tokens.AccessToken != want || tokens.RefreshToken != "refresh" {
 				t.Errorf("the stored tokens are wrong: %v", err)
+			}
+		})
+	}
+}
+
+// The bodies and statuses are those of the live API.
+func TestStoredTokenAfterZohoErrors(t *testing.T) {
+	tests := []struct {
+		name, body string
+		status     int
+		wantToken  string
+		wantHint   string
+	}{
+		{"invalid token", `{"code":7601,"message":"Invalid oauthToken","status":"failed"}`, 400, "", "Run the command again"},
+		{"missing scope", `{"code":7601,"message":"Invalid oauthscope","status":"failed"}`, 401, "stored-token", "--scope"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newServers(t, "stored-token", time.Now().Add(time.Hour))
+			s.apiStatus, s.apiBody = tt.status, tt.body
+			code, _, stderr := runWith(context.Background(), s.settings, "api", "x")
+			if code != exitAuth {
+				t.Errorf("exit code = %d, want %d", code, exitAuth)
+			}
+			checkOutput(t, "stderr", stderr, tt.wantHint)
+			if tokens, err := s.store.Tokens(); err != nil || tokens.AccessToken != tt.wantToken {
+				t.Errorf("stored token = %q, want %q, error = %v", tokens.AccessToken, tt.wantToken, err)
 			}
 		})
 	}

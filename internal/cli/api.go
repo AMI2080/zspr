@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -131,7 +132,7 @@ func send(cmd *cobra.Command, c *client.Client, req *request.Request, creds *aut
 	// Only the HTTP status decides success. Whether a 2xx body can report a
 	// failure in its "status" key is still to be verified against the live API.
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		if resp.StatusCode == http.StatusUnauthorized {
+		if rejectionOf(resp) == tokenRejected {
 			if err := creds.DiscardToken(ctx, token); err != nil {
 				fmt.Fprintln(cmd.ErrOrStderr(), "Warning: the rejected access token is still stored:", err)
 			}
@@ -144,12 +145,56 @@ func send(cmd *cobra.Command, c *client.Client, req *request.Request, creds *aut
 	return nil
 }
 
-// unauthorizedHints says how to replace a rejected token from each source.
-var unauthorizedHints = map[auth.Source]string{
+// rejection says what the API did not accept about the access token.
+type rejection int
+
+const (
+	notRejected   rejection = iota
+	tokenRejected           // The token itself. A new one can help.
+	scopeRejected           // Only its scopes. The token stays valid for other requests.
+)
+
+// rejectionOf classifies a response that is not 2xx. The live API answers:
+//
+//	HTTP 400, 7601 "Invalid oauthToken"     for an invalid token
+//	HTTP 400, 7700 "Given ticket is invalid" for a missing token
+//	HTTP 401, 7601 "Invalid oauthscope"     for a missing scope
+//
+// So neither the status nor the code is enough to tell the first and last apart.
+func rejectionOf(resp *client.Response) rejection {
+	var body struct {
+		Code    json.Number `json:"code"`
+		Message string      `json:"message"`
+	}
+	// A body in another shape leaves only the status to go by.
+	_ = json.Unmarshal(resp.Body, &body)
+	refused := resp.StatusCode == http.StatusUnauthorized || body.Code == "7601" || body.Code == "7700"
+	switch {
+	case !refused:
+		return notRejected
+	case strings.Contains(strings.ToLower(body.Message), "scope"):
+		return scopeRejected
+	default:
+		return tokenRejected
+	}
+}
+
+// tokenHints says how to replace a rejected token from each source.
+var tokenHints = map[auth.Source]string{
 	auth.NoSource:        "set ZSPR_ACCESS_TOKEN.",
 	auth.AccessTokenEnv:  "the access token is expired or invalid. Set a new one in ZSPR_ACCESS_TOKEN.",
 	auth.RefreshTokenEnv: "the API rejected a new access token. Check that ZSPR_REFRESH_TOKEN belongs to the right account.",
 	auth.StoredSignIn:    "the stored access token was rejected. Run the command again to get a new one. If that fails too, run zspr auth login.",
+}
+
+// scopeHints says how to get a missing scope for each source.
+var scopeHints = map[auth.Source]string{
+	auth.NoSource:        "the request needs a scope.",
+	auth.AccessTokenEnv:  "the access token lacks a scope that this request needs. Set one that has it in ZSPR_ACCESS_TOKEN.",
+	auth.RefreshTokenEnv: "ZSPR_REFRESH_TOKEN lacks a scope that this request needs. Replace it with one that has it.",
+	auth.StoredSignIn: "your sign-in lacks a scope that this request needs. Find the scope in the Zoho Sprints API\n" +
+		"documentation, then run zspr auth login with --scope for it and for every other scope you need.\n" +
+		"zspr auth status lists the scopes you have now.",
 }
 
 // rateLimitCode finds Sprints error 7421 as a whole number. The shape of error
@@ -167,11 +212,14 @@ func apiError(resp *client.Response, token string, source auth.Source) error {
 	}
 
 	code := exitAPI
-	switch resp.StatusCode {
-	case http.StatusUnauthorized:
+	switch rejected := rejectionOf(resp); {
+	case rejected == tokenRejected:
 		code = exitAuth
-		lines = append(lines, "Hint: "+unauthorizedHints[source])
-	case http.StatusForbidden:
+		lines = append(lines, "Hint: "+tokenHints[source])
+	case rejected == scopeRejected:
+		code = exitAuth
+		lines = append(lines, "Hint: "+scopeHints[source])
+	case resp.StatusCode == http.StatusForbidden:
 		lines = append(lines, "Hint: the token may lack a scope, or your Zoho account may lack permission.")
 	}
 	if resp.StatusCode == http.StatusTooManyRequests || rateLimitCode.Match(resp.Body) {

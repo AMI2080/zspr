@@ -56,24 +56,9 @@ func newAPICommand(s settings) *cobra.Command {
 			if cmd.Flags().Changed("json-file") {
 				spec.Body.JSONFile = &jsonFile
 			}
-			spec.UserAgent = s.userAgent()
-			spec.BaseURL = s.getenv("ZSPR_BASE_URL")
-			if spec.BaseURL == "" {
-				spec.BaseURL = s.trustedAPIURL
-			}
-			req, err := request.Build(spec)
+			req, creds, err := prepare(cmd, s, spec)
 			if err != nil {
 				return err
-			}
-			creds, err := auth.Choose(s.authConfig(cmd), req.Origin() == s.trustedAPIURL)
-			if err != nil {
-				return err
-			}
-			if creds.Source == auth.AccessTokenEnv {
-				// Report a bad token as a configuration error, also in a preview.
-				if _, err := attachToken(cmd.Context(), req, creds); err != nil {
-					return fmt.Errorf("ZSPR_ACCESS_TOKEN: %w", err)
-				}
 			}
 
 			if dryRun {
@@ -98,6 +83,31 @@ func newAPICommand(s settings) *cobra.Command {
 	return cmd
 }
 
+// prepare builds the request and chooses its credentials, without using the
+// credential store or the network. Its errors are usage or configuration errors.
+func prepare(cmd *cobra.Command, s settings, spec request.Spec) (*request.Request, *auth.Credentials, error) {
+	spec.UserAgent = s.userAgent()
+	spec.BaseURL = s.getenv("ZSPR_BASE_URL")
+	if spec.BaseURL == "" {
+		spec.BaseURL = s.trustedAPIURL
+	}
+	req, err := request.Build(spec)
+	if err != nil {
+		return nil, nil, err
+	}
+	creds, err := auth.Choose(s.authConfig(cmd), req.Origin() == s.trustedAPIURL)
+	if err != nil {
+		return nil, nil, err
+	}
+	if creds.Source == auth.AccessTokenEnv {
+		// Report a bad token as a configuration error, also in a preview.
+		if _, err := attachToken(cmd.Context(), req, creds); err != nil {
+			return nil, nil, fmt.Errorf("ZSPR_ACCESS_TOKEN: %w", err)
+		}
+	}
+	return req, creds, nil
+}
+
 // attachToken gets the access token, adds it to req, and returns it.
 func attachToken(ctx context.Context, req *request.Request, creds *auth.Credentials) (string, error) {
 	token, err := creds.Token(ctx)
@@ -106,6 +116,8 @@ func attachToken(ctx context.Context, req *request.Request, creds *auth.Credenti
 	}
 	return token, req.SetToken(token)
 }
+
+var errNoTokenForCustomURL = errors.New("no access token: with a custom ZSPR_BASE_URL, set ZSPR_ACCESS_TOKEN")
 
 // send sends req once and writes a successful response body to stdout.
 func send(cmd *cobra.Command, c *client.Client, req *request.Request, creds *auth.Credentials) error {
@@ -117,7 +129,7 @@ func send(cmd *cobra.Command, c *client.Client, req *request.Request, creds *aut
 			return runtimeError(ctx, err)
 		}
 	} else if !req.IsLoopback() {
-		return &exitError{exitAuth, errors.New("no access token: with a custom ZSPR_BASE_URL, set ZSPR_ACCESS_TOKEN")}
+		return &exitError{exitAuth, errNoTokenForCustomURL}
 	}
 
 	httpReq, err := req.HTTPRequest(ctx)

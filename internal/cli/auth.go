@@ -4,16 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os/exec"
 	"runtime"
-	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/AMI2080/zspr/internal/auth"
-	"github.com/AMI2080/zspr/internal/request"
 )
 
 func newAuthCommand(s settings) *cobra.Command {
@@ -79,74 +76,6 @@ func newLoginCommand(s settings) *cobra.Command {
 	flags.BoolVar(&opts.InsecureStorage, "insecure-storage", false, "store the credentials in an unencrypted file")
 	cmd.MarkFlagsMutuallyExclusive("client-file", "built-in-client")
 	return cmd
-}
-
-func newStatusCommand(s settings) *cobra.Command {
-	return &cobra.Command{
-		Use:   "status",
-		Short: "Show the credentials that zspr api uses",
-		Long: "Show where zspr api gets its credentials, their scopes, and when the access\n" +
-			"token expires. This uses no network and never shows secrets.",
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			creds, err := auth.Choose(s.authConfig(cmd), true)
-			if err != nil {
-				return err
-			}
-			if base := s.getenv("ZSPR_BASE_URL"); base != "" && strings.TrimSuffix(base, "/") != s.trustedAPIURL {
-				fmt.Fprintln(cmd.ErrOrStderr(), "Warning: this status is for the default API address. "+
-					"While ZSPR_BASE_URL is set, zspr api uses only ZSPR_ACCESS_TOKEN.")
-			}
-
-			var text string
-			switch creds.Source {
-			case auth.AccessTokenEnv:
-				text = "Source:        ZSPR_ACCESS_TOKEN\n" +
-					"Scopes:        unknown\n" +
-					"Access token:  expiry unknown\n"
-			case auth.RefreshTokenEnv:
-				text = "Source:        ZSPR_CLIENT_ID, ZSPR_CLIENT_SECRET, and ZSPR_REFRESH_TOKEN\n" +
-					"Scopes:        unknown\n" +
-					"Access token:  expiry unknown; each command gets a new one\n"
-			default:
-				status, err := creds.StoredStatus()
-				if err != nil {
-					return runtimeError(cmd.Context(), err)
-				}
-				text = describeSignIn(status)
-			}
-			if _, err := io.WriteString(cmd.OutOrStdout(), text); err != nil {
-				return &exitError{exitRuntime, fmt.Errorf("write status: %w", err)}
-			}
-			return nil
-		},
-	}
-}
-
-func describeSignIn(status auth.Status) string {
-	scopes := make([]string, len(status.Scopes))
-	for i, scope := range status.Scopes {
-		scopes[i] = scope
-		if request.CheckToken(scope) != nil {
-			scopes[i] = fmt.Sprintf("%q", scope) // It came from a server, so keep it off the terminal as it is.
-		}
-	}
-	if len(scopes) == 0 {
-		scopes = []string{"unknown"}
-	}
-
-	expiry := status.Expiry.Local().Format("2006-01-02 15:04:05 -07:00")
-	token := "valid until " + expiry
-	switch {
-	case status.Expiry.IsZero():
-		token = "none; the next command gets one"
-	case !status.Fresh:
-		token = "expires " + expiry + "; the next command refreshes it"
-	}
-	return "Source:        stored sign-in\n" +
-		"Stored in:     " + status.Location + "\n" +
-		"Scopes:        " + strings.Join(scopes, "\n               ") + "\n" +
-		"Access token:  " + token + "\n"
 }
 
 func newLogoutCommand(s settings) *cobra.Command {

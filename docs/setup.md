@@ -175,7 +175,15 @@ If you see your workspaces, the tool is ready.
 zspr auth status
 ```
 
-This shows where your sign-in details come from, your scopes (permissions), and when the access token expires. If the details come from environment variables (see section 7), the scopes and expiry are unknown. The command does not show secrets or use the network, so it cannot tell you if Zoho has cancelled your sign-in. The tool renews the access token automatically, so you do not need to sign in every hour.
+This asks Zoho Sprints if it accepts your sign-in. The first line of the result tells you:
+
+- **signed in:** Everything works.
+- **not signed in:** Run `zspr auth login`.
+- **unknown:** The check failed, for example because you are offline. Your sign-in did not change. Read the message and try again later.
+
+The command also shows where your sign-in details come from, your scopes (permissions), and when the access token expires. If the details come from environment variables (see section 7), the scopes and expiry are unknown. The command does not show secrets or change anything in Zoho Sprints. Each check counts toward the limit of 30 requests per minute.
+
+The tool renews the access token automatically, so you do not need to sign in every hour.
 
 ### Preview a request
 

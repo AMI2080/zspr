@@ -40,7 +40,7 @@ Releases include a Zoho client for this. Builds from source do not, so pass your
 
 The credentials are kept in Windows Credential Manager, macOS Keychain, or Linux Secret Service. Run `zspr auth login --help` for other options.
 
-`zspr auth status` asks Zoho Sprints whether it accepts your credentials, and shows where they come from and when the access token expires. `zspr auth logout` revokes the sign-in and deletes its tokens from your computer.
+`zspr auth status` asks Zoho Sprints whether it accepts your credentials, and shows where they come from and what they are allowed to do. `zspr auth logout` revokes the sign-in and deletes its tokens from your computer.
 
 Then send requests:
 

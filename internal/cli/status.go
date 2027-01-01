@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 
@@ -23,7 +21,7 @@ func newStatusCommand(s settings) *cobra.Command {
 		Use:   "status",
 		Short: "Check the credentials that zspr api uses",
 		Long: "Ask Zoho Sprints whether it accepts the credentials that zspr api uses. Show where\n" +
-			"they come from, their scopes, and when the access token expires.\n\n" +
+			"they come from and what they are allowed to do.\n\n" +
 			"This sends one request that only reads, and gets a new access token if needed. It\n" +
 			"never shows secrets or the response.",
 		Args: cobra.NoArgs,
@@ -50,7 +48,7 @@ func newStatusCommand(s settings) *cobra.Command {
 			if custom {
 				api = req.Origin()
 			}
-			text, err := describe(creds, api, custom, checkErr, s.now())
+			text, err := describe(creds, api, custom, checkErr)
 			if err != nil {
 				return runtimeError(cmd.Context(), err)
 			}
@@ -99,12 +97,11 @@ func checkAccess(cmd *cobra.Command, s settings, req *request.Request, creds *au
 
 // describe returns the status after a check of api that ended with checkErr. A
 // custom address is in no data center.
-func describe(creds *auth.Credentials, api string, custom bool, checkErr error, now time.Time) (string, error) {
+func describe(creds *auth.Credentials, api string, custom bool, checkErr error) (string, error) {
 	headline := "signed in; " + api + " accepted the access token"
 	var coded *exitError
-	rejected := errors.As(checkErr, &coded) && coded.code == exitAuth
 	switch {
-	case rejected:
+	case errors.As(checkErr, &coded) && coded.code == exitAuth:
 		headline = "not signed in; the credentials were rejected"
 	case checkErr != nil:
 		headline = "unknown; the check failed"
@@ -118,60 +115,25 @@ func describe(creds *auth.Credentials, api string, custom bool, checkErr error, 
 		}
 		dataCenter = "Data center:   " + dc.Name + " (" + dc.Code + ")\n"
 	}
-	var source, token string
-	scopes := "unknown"
+	var source string
+	permissions := "Permissions:   unknown\n"
 	switch creds.Source {
 	case auth.AccessTokenEnv:
-		source, token = "ZSPR_ACCESS_TOKEN", "expiry unknown"
+		source = "ZSPR_ACCESS_TOKEN"
 	case auth.RefreshTokenEnv:
-		source, token = "ZSPR_CLIENT_ID, ZSPR_CLIENT_SECRET, and ZSPR_REFRESH_TOKEN", "expiry unknown; each command gets a new one"
+		source = "ZSPR_CLIENT_ID, ZSPR_CLIENT_SECRET, and ZSPR_REFRESH_TOKEN"
 	default:
-		// Read it again, because the check can replace the token.
 		status, err := creds.StoredStatus()
 		if err != nil {
 			return "", err
 		}
 		source = "stored sign-in\nStored in:     " + status.Location
 		if len(status.Scopes) > 0 {
-			scopes = describeScopes(status.Scopes)
+			permissions = describeScopes(status.Scopes)
 		}
-		token = describeToken(status, now, !rejected)
 	}
 	return "Status:        " + headline + "\n" +
 		"Source:        " + source + "\n" +
 		dataCenter +
-		"Scopes:        " + scopes + "\n" +
-		"Access token:  " + token + "\n", nil
-}
-
-func describeScopes(scopes []string) string {
-	lines := make([]string, len(scopes))
-	for i, scope := range scopes {
-		lines[i] = scope
-		if request.CheckToken(scope) != nil {
-			lines[i] = fmt.Sprintf("%q", scope) // It came from a server, so keep it off the terminal as it is.
-		}
-	}
-	return strings.Join(lines, "\n               ")
-}
-
-// describeToken says what happens next only if the sign-in can still renew the
-// token.
-func describeToken(status auth.Status, now time.Time, renewable bool) string {
-	expiry := status.Expiry.Local().Format("2006-01-02 15:04:05 -07:00")
-	var text, next string
-	switch {
-	case status.Expiry.IsZero():
-		text, next = "none", "; zspr api will get one automatically"
-	case status.Fresh:
-		return "valid until " + expiry
-	case now.Before(status.Expiry):
-		text, next = "expires at "+expiry, "; zspr api will renew it automatically"
-	default:
-		text, next = "expired at "+expiry, "; zspr api will renew it automatically"
-	}
-	if !renewable {
-		return text
-	}
-	return text + next
+		permissions, nil
 }

@@ -193,12 +193,13 @@ zspr auth login
 ```
 
 1. Choose the address that you see in the browser when you use Zoho, such as `zoho.com`. It can be different from your country. Each account works with only one.
-2. The command shows a link and a code, then opens your browser. If the browser does not open, open the link yourself and enter the code.
-3. Sign in to your Zoho account. Make sure the code in the browser matches the code in the terminal.
-4. Read the requested permissions and accept them.
-5. Return to the terminal and wait for the success message. Do not close the terminal before you see it.
+2. Press Enter to keep the default permissions, which cannot delete anything. Or answer `y` to choose more.
+3. The command shows a link and a code, then opens your browser. If the browser does not open, open the link yourself and enter the code.
+4. Sign in to your Zoho account. Make sure the code in the browser matches the code in the terminal.
+5. Read the requested permissions and accept them.
+6. Return to the terminal and wait for the success message. Do not close the terminal before you see it.
 
-The code works for a few minutes only. To open the link yourself, add `--no-browser` to the command. To skip the question, add the code of your data center from section 7, such as `--data-center us`, or `-dc us` for short.
+The code works for a few minutes only. To open the link yourself, add `--no-browser` to the command. To skip the first question, add the code of your data center from section 7, such as `--data-center us`, or `-dc us` for short.
 
 The tool keeps your sign-in details in the secure store of your system: Windows Credential Manager, macOS Keychain, or Linux Secret Service.
 
@@ -272,7 +273,7 @@ zspr api zsapi/team/123/projects/456/testcases/789/ --method PATCH --json-file c
 
 `PATCH` accepts `--json-file` or `--form`. `PUT` accepts only `--json-file`.
 
-The scopes for tests, objectives, and extension data are not in the default sign-in. Sign in again with `--scope` for each scope you need. These scopes replace the default ones, so include every scope you use.
+The default sign-in cannot delete anything, and does not include parts such as tests and objectives. To add them, run `zspr auth login` again and choose more permissions.
 
 Changes to extension data also need `--if-match` with the `ETag` value from the last time you read the data. If someone changed the data after that, Zoho returns error `412` and changes nothing. Read the data again and use the new `ETag`.
 
@@ -320,7 +321,9 @@ Close the terminal and open it again. If this does not help, repeat step 3.
 
 This happens when you delete something or use a part of Zoho Sprints that the default scopes do not cover, such as epics or expenses. The [Zoho Sprints API documentation](https://sprints.zoho.com/apidoc.html) shows the scope for each request.
 
-Sign in again with `--scope`. It replaces all default scopes, so repeat the option for every scope you need:
+Run `zspr auth login` again and answer `y` to "Do you need more permissions?". Your answers add to the default permissions of that sign-in only, so give them again the next time you sign in.
+
+To choose the exact scopes, use `--scope` instead. It replaces all default scopes, so repeat the option for every scope you need:
 
 ```text
 zspr auth login --scope ZohoSprints.teams.READ --scope ZohoSprints.epic.READ

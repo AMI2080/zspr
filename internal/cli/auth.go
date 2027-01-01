@@ -1,15 +1,12 @@
 package cli
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os/exec"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -42,12 +39,14 @@ func newLoginCommand(s settings) *cobra.Command {
 		Long: "Sign in to Zoho from the browser and store the credentials for later commands.\n\n" +
 			"Zoho keeps each account in one data center. The command asks for yours, unless you\n" +
 			"set --data-center, or -dc for short.\n\n" +
+			"It also asks if you need more permissions than the default ones, which cannot delete\n" +
+			"anything. To choose the exact scopes instead, set --scope.\n\n" +
 			"Releases of zspr include a Zoho client. To use your own, import it once from a\n" +
 			"client file. It is stored for later sign-ins, so you can then delete the file.",
 		Example: `  # Sign in
   zspr auth login
 
-  # Sign in with an account on zoho.com, without the question
+  # Sign in with an account on zoho.com, without that question
   zspr auth login -dc us
 
   # Sign in with your own Zoho client
@@ -69,9 +68,8 @@ func newLoginCommand(s settings) *cobra.Command {
 			if _, err := auth.NewLogin(s.authConfig(cmd), opts); err != nil {
 				return err
 			}
-			if !cmd.Flags().Changed("data-center") && s.stdin != nil {
-				var err error
-				if opts.DataCenter, err = askDataCenter(cmd.Context(), s.dataCenters, s.stdin, cmd.ErrOrStderr()); err != nil {
+			if s.stdin != nil {
+				if err := askLoginQuestions(cmd, s, &opts); err != nil {
 					return runtimeError(cmd.Context(), err)
 				}
 			}
@@ -106,6 +104,26 @@ func newLoginCommand(s settings) *cobra.Command {
 	return cmd
 }
 
+// askLoginQuestions asks for what the options do not say.
+func askLoginQuestions(cmd *cobra.Command, s settings, opts *auth.LoginOptions) error {
+	p := newPrompter(cmd.Context(), s.stdin, cmd.ErrOrStderr())
+	if !cmd.Flags().Changed("data-center") {
+		var err error
+		if opts.DataCenter, err = p.dataCenter(s.dataCenters); err != nil {
+			return err
+		}
+	}
+	if !cmd.Flags().Changed("scope") {
+		chosen, err := p.permissions()
+		if err != nil {
+			return err
+		}
+		opts.Scopes = chosen.Scopes()
+		fmt.Fprintln(cmd.ErrOrStderr())
+	}
+	return nil
+}
+
 // expandShortDataCenter turns -dc of zspr auth login into --dc. Cobra would read
 // it as the option -d with the value "c".
 func expandShortDataCenter(args []string) []string {
@@ -119,63 +137,6 @@ func expandShortDataCenter(args []string) []string {
 		}
 	}
 	return args
-}
-
-// askDataCenter returns the code that the user chooses, or "" if there is no
-// answer to read.
-func askDataCenter(ctx context.Context, list auth.DataCenters, in io.Reader, out io.Writer) (string, error) {
-	fmt.Fprint(out, "Which address do you see in the browser when you use Zoho?\n\n")
-	for i, dc := range list {
-		fmt.Fprintf(out, "  %2d. %-14s %s\n", i+1, dc.Domain(), dc.Name)
-	}
-	fmt.Fprintln(out)
-
-	type line struct {
-		text string
-		err  error
-	}
-	lines := make(chan line) // Reading cannot be cancelled, so it must not block this function.
-	go func() {
-		for reader := bufio.NewReader(in); ; {
-			text, err := reader.ReadString('\n')
-			select {
-			case lines <- line{text, err}:
-			case <-ctx.Done():
-				return
-			}
-			if err != nil {
-				return
-			}
-		}
-	}()
-	for {
-		fmt.Fprintf(out, "Enter a number from 1 to %d: ", len(list))
-		select {
-		case <-ctx.Done():
-			return "", ctx.Err()
-		case answer := <-lines:
-			if code := matchDataCenter(list, answer.text); code != "" {
-				fmt.Fprintln(out)
-				return code, nil
-			}
-			if answer.err != nil {
-				fmt.Fprintln(out)
-				// On Windows, Ctrl+C also ends the input, just before it cancels ctx.
-				return "", sleep(ctx, 200*time.Millisecond)
-			}
-		}
-	}
-}
-
-// matchDataCenter accepts a number in the list, a code, or a domain.
-func matchDataCenter(list auth.DataCenters, answer string) string {
-	answer = strings.ToLower(strings.TrimSpace(answer))
-	for i, dc := range list {
-		if answer == strconv.Itoa(i+1) || answer == dc.Code || answer == dc.Domain() {
-			return dc.Code
-		}
-	}
-	return ""
 }
 
 func newLogoutCommand(s settings) *cobra.Command {

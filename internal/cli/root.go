@@ -26,9 +26,10 @@ type exitError struct {
 func (e *exitError) Error() string { return e.err.Error() }
 func (e *exitError) Unwrap() error { return e.err }
 
-// Execute runs zspr with args and returns the process exit code.
-func Execute(version string, args []string, stdout, stderr io.Writer) int {
-	root := newRootCommand(version)
+// Execute runs zspr with args and returns the process exit code. It reads
+// environment variables only through getenv.
+func Execute(version string, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+	root := newRootCommand(version, getenv)
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
@@ -46,7 +47,7 @@ func Execute(version string, args []string, stdout, stderr io.Writer) int {
 	return exitUsage
 }
 
-func newRootCommand(version string) *cobra.Command {
+func newRootCommand(version string, getenv func(string) string) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "zspr",
 		Short:         "Send Zoho Sprints API requests from the terminal",
@@ -56,19 +57,8 @@ func newRootCommand(version string) *cobra.Command {
 		SilenceUsage:  true,
 		RunE:          showHelp,
 	}
-	root.AddCommand(newAPICommand(), newAuthCommand())
+	root.AddCommand(newAPICommand(getenv), newAuthCommand())
 	return root
-}
-
-func newAPICommand() *cobra.Command {
-	return &cobra.Command{
-		Use:   "api <endpoint> [key=value ...]",
-		Short: "Send an API request (not implemented yet)",
-		Args:  cobra.MinimumNArgs(1),
-		RunE: func(*cobra.Command, []string) error {
-			return &exitError{exitRuntime, errors.New("zspr api is not implemented yet")}
-		},
-	}
 }
 
 func newAuthCommand() *cobra.Command {

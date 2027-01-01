@@ -28,16 +28,22 @@ func TestExecute(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var stdout, stderr bytes.Buffer
-			code := Execute("1.2.3", tt.args, &stdout, &stderr)
+			code, stdout, stderr := run(nil, tt.args...)
 
 			if code != tt.wantCode {
 				t.Errorf("exit code = %d, want %d", code, tt.wantCode)
 			}
-			checkOutput(t, "stdout", stdout.String(), tt.wantStdout)
-			checkOutput(t, "stderr", stderr.String(), tt.wantStderr)
+			checkOutput(t, "stdout", stdout, tt.wantStdout)
+			checkOutput(t, "stderr", stderr, tt.wantStderr)
 		})
 	}
+}
+
+// run executes zspr with only the given environment variables.
+func run(env map[string]string, args ...string) (code int, stdout, stderr string) {
+	var out, errOut bytes.Buffer
+	code = Execute("1.2.3", args, func(name string) string { return env[name] }, &out, &errOut)
+	return code, out.String(), errOut.String()
 }
 
 // checkOutput requires got to contain want, or to be empty when want is empty.

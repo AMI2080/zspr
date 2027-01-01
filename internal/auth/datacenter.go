@@ -34,6 +34,9 @@ var ZohoDataCenters = DataCenters{
 	{"sg", "Singapore", "https://accounts.zoho.sg", "https://sprintsapi.zoho.sg"},
 }
 
+// Domain is the part of the addresses that users see in their browser.
+func (dc DataCenter) Domain() string { return strings.TrimPrefix(dc.Accounts, "https://accounts.") }
+
 // defaultDataCenter is where the built-in client is registered. It also applies
 // to credentials that do not name a data center.
 const defaultDataCenter = "sa"

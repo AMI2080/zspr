@@ -44,6 +44,7 @@ func (e *UsageError) Error() string { return e.message }
 type LoginOptions struct {
 	ClientFile      *string  // nil uses the client that findClient picks.
 	BuiltInClient   bool     // Use the built-in client, even if another is stored.
+	DataCenter      string   // The code of the account's data center. Empty uses the client's.
 	Scopes          []string // Empty uses DefaultScopes.
 	InsecureStorage bool
 	Prompt          io.Writer
@@ -57,8 +58,9 @@ type Login struct {
 	opts   LoginOptions
 	client *credstore.Client // Chosen by an option. Otherwise nil.
 
-	// The sign-in starts in the data center of the client, and moves to the one
-	// of the account.
+	// The sign-in must start in the data center of the account. Zoho documents
+	// that an account can also approve a code from another one. But its website
+	// sends the user to the server of the account, which rejects such a code.
 	dataCenter DataCenter
 	accounts   accounts
 }
@@ -87,7 +89,7 @@ func NewLogin(cfg Config, opts LoginOptions) (*Login, error) {
 		}
 		l.client = &cfg.BuiltInClient
 	}
-	return l, l.useDataCenter("")
+	return l, l.useDataCenter(opts.DataCenter)
 }
 
 // useDataCenter sends the next requests to the data center with this code.
@@ -145,8 +147,10 @@ func (l *Login) Run(ctx context.Context) (location string, err error) {
 	if err != nil {
 		return "", err
 	}
-	if err := l.useDataCenter(zohoClient.DataCenter); err != nil {
-		return "", &SignInError{"this version of zspr does not know the data center of the stored client: update zspr, or " + loginWithClientFile}
+	if l.opts.DataCenter == "" {
+		if err := l.useDataCenter(zohoClient.DataCenter); err != nil {
+			return "", &SignInError{"this version of zspr does not know the data center of the stored client: update zspr, or " + loginWithClientFile}
+		}
 	}
 	d, err := l.start(ctx, zohoClient)
 	if err != nil {
@@ -233,7 +237,7 @@ func (l *Login) start(ctx context.Context, zc credstore.Client) (device, error) 
 		return device{}, fmt.Errorf("start the sign-in: %w", err)
 	}
 	if !r.throttled() {
-		if err := r.clientError(l.cfg, zc, StoredSignIn); err != nil {
+		if err := l.clientError(r, zc); err != nil {
 			return device{}, err
 		}
 		// Zoho documents general_error as the result of a scope that does not exist.
@@ -328,7 +332,7 @@ func (l *Login) poll(ctx context.Context, zc credstore.Client, d device) (credst
 	}
 	interval := d.interval
 	var temporary error // The last poll's failure, if it was temporary.
-	moved := false      // Whether the account is in another data center than the client.
+	moved := false      // Whether Zoho named another data center for the account.
 	for {
 		if err := l.opts.Sleep(ctx, min(interval, d.expiry.Sub(l.cfg.Now()))); err != nil {
 			return credstore.Tokens{}, err
@@ -354,10 +358,7 @@ func (l *Login) poll(ctx context.Context, zc credstore.Client, d device) (credst
 			temporary = r.decode(nil)
 			continue
 		}
-		if err := r.clientError(l.cfg, zc, StoredSignIn); err != nil {
-			if moved {
-				err = notEnabledIn(l.dataCenter, zc, r.errorName)
-			}
+		if err := l.clientError(r, zc); err != nil {
 			return credstore.Tokens{}, err
 		}
 		switch r.errorName {
@@ -392,17 +393,23 @@ func (l *Login) poll(ctx context.Context, zc credstore.Client, d device) (credst
 	}
 }
 
-// notEnabledIn explains why the data center of the account does not know a client
-// that worked in its own data center.
-func notEnabledIn(dc DataCenter, zc credstore.Client, errorName string) error {
+// clientError is reply.clientError, except in another data center than the one
+// of the client. There, the client is probably only not enabled.
+func (l *Login) clientError(r reply, zc credstore.Client) error {
+	err := r.clientError(l.cfg, zc, StoredSignIn)
+	home, homeErr := l.cfg.DataCenters.Find(zc.DataCenter)
+	if err == nil || homeErr != nil || home == l.dataCenter {
+		return err
+	}
 	fix := "enable it there in the Zoho API console, with the same credentials for all data centers"
 	if zc.BuiltIn {
 		fix = "report this at https://github.com/AMI2080/zspr/issues, or sign in with your own Zoho client: zspr auth login --client-file <path>"
 	}
-	return &SignInError{fmt.Sprintf("this Zoho client does not work for accounts in the %s data center (%s): %s", dc.Name, errorName, fix)}
+	return &SignInError{fmt.Sprintf("this Zoho client does not work for accounts in the %s data center (%s): %s", l.dataCenter.Name, r.errorName, fix)}
 }
 
-var errCodeExpired = &SignInError{"the code expired before the sign-in was approved: run zspr auth login again"}
+var errCodeExpired = &SignInError{"the code expired before the sign-in was approved: run zspr auth login again. " +
+	"If the browser showed an error, check that you chose the data center of your account"}
 
 func (l *Login) tokens(r reply) (credstore.Tokens, error) {
 	g, err := r.grant()

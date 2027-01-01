@@ -1,11 +1,15 @@
 package cli
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os/exec"
 	"runtime"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -34,10 +38,15 @@ func newLoginCommand(s settings) *cobra.Command {
 		Use:   "login",
 		Short: "Sign in to Zoho from the browser",
 		Long: "Sign in to Zoho from the browser and store the credentials for later commands.\n\n" +
+			"Zoho keeps each account in one data center. The command asks for yours, unless you\n" +
+			"set --dc.\n\n" +
 			"Releases of zspr include a Zoho client. To use your own, import it once from a\n" +
 			"client file. It is stored for later sign-ins, so you can then delete the file.",
 		Example: `  # Sign in
   zspr auth login
+
+  # Sign in with an account on zoho.com, without the question
+  zspr auth login --dc us
 
   # Sign in with your own Zoho client
   zspr auth login --client-file ./zspr-client.json
@@ -54,6 +63,16 @@ func newLoginCommand(s settings) *cobra.Command {
 			}
 			opts.Prompt = cmd.ErrOrStderr()
 			opts.Sleep = s.sleep
+			// Report mistakes in the options before asking anything.
+			if _, err := auth.NewLogin(s.authConfig(cmd), opts); err != nil {
+				return err
+			}
+			if !cmd.Flags().Changed("dc") && s.stdin != nil {
+				var err error
+				if opts.DataCenter, err = askDataCenter(cmd.Context(), s.dataCenters, s.stdin, cmd.ErrOrStderr()); err != nil {
+					return runtimeError(cmd.Context(), err)
+				}
+			}
 			login, err := auth.NewLogin(s.authConfig(cmd), opts)
 			if err != nil {
 				return err
@@ -71,11 +90,69 @@ func newLoginCommand(s settings) *cobra.Command {
 	flags.SortFlags = false
 	flags.StringVar(&clientFile, "client-file", "", "use your own Zoho client, from the JSON file at `path`")
 	flags.BoolVar(&opts.BuiltInClient, "built-in-client", false, "use the client in this release again, instead of your own")
+	flags.StringVar(&opts.DataCenter, "dc", "", "the data center of your account, as a `code`: us, eu, in, au, jp, ca, sa, uk, ae, or sg")
 	flags.StringArrayVar(&opts.Scopes, "scope", nil, "request this `scope` instead of the default ones; repeatable")
 	flags.BoolVar(&noBrowser, "no-browser", false, "print the link and code without opening a browser")
 	flags.BoolVar(&opts.InsecureStorage, "insecure-storage", false, "store the credentials in an unencrypted file")
 	cmd.MarkFlagsMutuallyExclusive("client-file", "built-in-client")
 	return cmd
+}
+
+// askDataCenter returns the code that the user chooses, or "" if there is no
+// answer to read.
+func askDataCenter(ctx context.Context, list auth.DataCenters, in io.Reader, out io.Writer) (string, error) {
+	fmt.Fprint(out, "Which address do you see in the browser when you use Zoho?\n\n")
+	for i, dc := range list {
+		fmt.Fprintf(out, "  %2d. %-14s %s\n", i+1, dc.Domain(), dc.Name)
+	}
+	fmt.Fprintln(out)
+
+	type line struct {
+		text string
+		err  error
+	}
+	lines := make(chan line) // Reading cannot be cancelled, so it must not block this function.
+	go func() {
+		for reader := bufio.NewReader(in); ; {
+			text, err := reader.ReadString('\n')
+			select {
+			case lines <- line{text, err}:
+			case <-ctx.Done():
+				return
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	for {
+		fmt.Fprintf(out, "Enter a number from 1 to %d: ", len(list))
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case answer := <-lines:
+			if code := matchDataCenter(list, answer.text); code != "" {
+				fmt.Fprintln(out)
+				return code, nil
+			}
+			if answer.err != nil {
+				fmt.Fprintln(out)
+				// On Windows, Ctrl+C also ends the input, just before it cancels ctx.
+				return "", sleep(ctx, 200*time.Millisecond)
+			}
+		}
+	}
+}
+
+// matchDataCenter accepts a number in the list, a code, or a domain.
+func matchDataCenter(list auth.DataCenters, answer string) string {
+	answer = strings.ToLower(strings.TrimSpace(answer))
+	for i, dc := range list {
+		if answer == strconv.Itoa(i+1) || answer == dc.Code || answer == dc.Domain() {
+			return dc.Code
+		}
+	}
+	return ""
 }
 
 func newLogoutCommand(s settings) *cobra.Command {

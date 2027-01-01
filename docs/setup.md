@@ -6,7 +6,7 @@
 
 You need:
 
-- A Zoho account that uses Zoho Sprints. Every Zoho data center except China works: United States, Europe, India, Australia, Japan, Canada, Saudi Arabia, United Kingdom, United Arab Emirates, and Singapore. The tool finds yours when you sign in.
+- A Zoho account that uses Zoho Sprints. Every Zoho data center except China works: United States, Europe, India, Australia, Japan, Canada, Saudi Arabia, United Kingdom, United Arab Emirates, and Singapore.
 - A terminal: **PowerShell** on Windows, or **Terminal** on macOS and Linux.
 
 Copy the commands as they are. Replace example values, such as `123`, with your own.
@@ -156,12 +156,13 @@ Do not turn off SmartScreen or Gatekeeper for the whole computer. If you cannot 
 zspr auth login
 ```
 
-1. The command shows a link and a code, then opens your browser. If the browser does not open, open the link yourself and enter the code.
-2. Sign in to your Zoho account. Make sure the code in the browser matches the code in the terminal.
-3. Read the requested permissions and accept them.
-4. Return to the terminal and wait for the success message. Do not close the terminal before you see it.
+1. Choose the address that you see in the browser when you use Zoho, such as `zoho.com`. It can be different from your country. Each account works with only one.
+2. The command shows a link and a code, then opens your browser. If the browser does not open, open the link yourself and enter the code.
+3. Sign in to your Zoho account. Make sure the code in the browser matches the code in the terminal.
+4. Read the requested permissions and accept them.
+5. Return to the terminal and wait for the success message. Do not close the terminal before you see it.
 
-The code works for a few minutes only. To open the link yourself, add `--no-browser` to the command.
+The code works for a few minutes only. To open the link yourself, add `--no-browser` to the command. To skip the question, add the code of your data center from section 7, such as `--dc us`.
 
 The tool keeps your sign-in details in the secure store of your system: Windows Credential Manager, macOS Keychain, or Linux Secret Service.
 
@@ -252,6 +253,10 @@ Each command ends with an exit code. To see it, run one of these immediately aft
 | `130` | You cancelled with Ctrl+C. | For `POST` or `DELETE`, look in Zoho Sprints first. The request may have worked. Then run the command again when you are ready. |
 
 The tool does not send a failed request again. Zoho Sprints allows 30 requests per minute.
+
+### The browser shows `ERROR_invalid_code`
+
+Your account is in another data center than the one you chose. Press Ctrl+C and run `zspr auth login` again. Choose the address that the browser showed next to the error, such as `zoho.com`.
 
 ### This version can no longer sign in
 

@@ -1,14 +1,26 @@
 # zspr
 
-A command-line tool for the Zoho Sprints API. It is in early development: `zspr api` sends requests, and `zspr auth` is a placeholder, so supply credentials through environment variables for now.
+A command-line tool for the Zoho Sprints API. It is in early development.
 
 ## Usage
+
+Sign in from the browser. The first time, pass the client file from your administrator. You can delete it afterwards.
+
+```sh
+zspr auth login --client-file ./zspr-client.json
+```
+
+The credentials are kept in Windows Credential Manager, macOS Keychain, or Linux Secret Service. Run `zspr auth login --help` for other options.
+
+Then send requests:
 
 ```sh
 zspr api zsapi/team/123/projects/ action=data index=1 range=25
 ```
 
 Add `--dry-run` to preview a request without sending it. The preview hides the access token. Run `zspr api --help` for all options and examples.
+
+Scripts can use environment variables instead of signing in:
 
 | Variable | Purpose |
 | --- | --- |

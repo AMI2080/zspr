@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/AMI2080/zspr/internal/auth"
 	"github.com/AMI2080/zspr/internal/client"
 	"github.com/AMI2080/zspr/internal/credstore"
 )
@@ -47,6 +48,21 @@ type settings struct {
 	trustedAPIURL string
 	storeDir      func() (string, error)
 	now           func() time.Time
+	openBrowser   func(url string) error
+	sleep         func(context.Context, time.Duration) error
+}
+
+func (s settings) userAgent() string { return "zspr/" + s.version }
+
+func (s settings) authConfig(cmd *cobra.Command) auth.Config {
+	return auth.Config{
+		Getenv:    s.getenv,
+		HTTP:      s.http,
+		UserAgent: s.userAgent(),
+		StoreDir:  s.storeDir,
+		Now:       s.now,
+		Warn:      func(message string) { fmt.Fprintln(cmd.ErrOrStderr(), "Warning:", message) },
+	}
 }
 
 // Execute runs zspr with args and returns the process exit code. Cancelling ctx
@@ -59,6 +75,8 @@ func Execute(ctx context.Context, version string, args []string, getenv func(str
 		trustedAPIURL: trustedAPIURL,
 		storeDir:      credstore.DefaultDir,
 		now:           time.Now,
+		openBrowser:   openBrowser,
+		sleep:         sleep,
 	}, args, stdout, stderr)
 }
 
@@ -91,17 +109,8 @@ func newRootCommand(s settings) *cobra.Command {
 		SilenceUsage:  true,
 		RunE:          showHelp,
 	}
-	root.AddCommand(newAPICommand(s), newAuthCommand())
+	root.AddCommand(newAPICommand(s), newAuthCommand(s))
 	return root
-}
-
-func newAuthCommand() *cobra.Command {
-	return &cobra.Command{
-		Use:   "auth",
-		Short: "Manage sign-in (not implemented yet)",
-		Args:  cobra.NoArgs,
-		RunE:  showHelp,
-	}
 }
 
 func showHelp(cmd *cobra.Command, _ []string) error {

@@ -45,7 +45,7 @@ func newAPICommand(s settings) *cobra.Command {
 			"The access token comes from the first of these that is set:\n" +
 			"  1. ZSPR_ACCESS_TOKEN\n" +
 			"  2. ZSPR_CLIENT_ID, ZSPR_CLIENT_SECRET, and ZSPR_REFRESH_TOKEN together\n" +
-			"  3. the stored sign-in\n" +
+			"  3. the sign-in stored by zspr auth login\n" +
 			"With a custom ZSPR_BASE_URL, only ZSPR_ACCESS_TOKEN is used.",
 		Example: apiExamples,
 		Args:    cobra.MinimumNArgs(1),
@@ -55,7 +55,7 @@ func newAPICommand(s settings) *cobra.Command {
 			if cmd.Flags().Changed("json-file") {
 				spec.Body.JSONFile = &jsonFile
 			}
-			spec.UserAgent = "zspr/" + s.version
+			spec.UserAgent = s.userAgent()
 			spec.BaseURL = s.getenv("ZSPR_BASE_URL")
 			if spec.BaseURL == "" {
 				spec.BaseURL = s.trustedAPIURL
@@ -64,14 +64,7 @@ func newAPICommand(s settings) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			creds, err := auth.Choose(auth.Config{
-				Getenv:    s.getenv,
-				HTTP:      s.http,
-				UserAgent: spec.UserAgent,
-				StoreDir:  s.storeDir,
-				Now:       s.now,
-				Warn:      func(message string) { fmt.Fprintln(cmd.ErrOrStderr(), "Warning:", message) },
-			}, req.Origin() == s.trustedAPIURL)
+			creds, err := auth.Choose(s.authConfig(cmd), req.Origin() == s.trustedAPIURL)
 			if err != nil {
 				return err
 			}
@@ -149,19 +142,6 @@ func send(cmd *cobra.Command, c *client.Client, req *request.Request, creds *aut
 		return &exitError{exitRuntime, fmt.Errorf("write response: %w", err)}
 	}
 	return nil
-}
-
-// runtimeError gives err the exit code for a failure after validation.
-func runtimeError(ctx context.Context, err error) error {
-	var signIn *auth.SignInError
-	switch {
-	case ctx.Err() != nil:
-		return &exitError{exitCancelled, errors.New("cancelled")}
-	case errors.As(err, &signIn):
-		return &exitError{exitAuth, err}
-	default:
-		return &exitError{exitRuntime, err}
-	}
 }
 
 // unauthorizedHints says how to replace a rejected token from each source.

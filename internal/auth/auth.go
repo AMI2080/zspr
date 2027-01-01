@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
 
@@ -16,8 +15,6 @@ import (
 )
 
 const (
-	defaultAccountsURL = "https://accounts.zoho.sa"
-
 	// A stored access token this close to its expiry is not reused.
 	expiryMargin = 5 * time.Minute
 
@@ -56,7 +53,7 @@ type Credentials struct {
 	Source Source
 
 	cfg          Config
-	accounts     *url.URL
+	accounts     accounts
 	lockTimeout  time.Duration
 	accessToken  string           // For AccessTokenEnv.
 	client       credstore.Client // For RefreshTokenEnv, as is refreshToken.
@@ -81,7 +78,7 @@ func Choose(cfg Config, trustedAPI bool) (*Credentials, error) {
 	}
 
 	var err error
-	if c.accounts, err = accountsURL(getenv("ZSPR_ACCOUNTS_URL")); err != nil {
+	if c.accounts, err = newAccounts(cfg); err != nil {
 		return nil, err
 	}
 
@@ -105,22 +102,6 @@ func Choose(cfg Config, trustedAPI bool) (*Credentials, error) {
 			strings.Join(missing, " and "))
 	}
 	return c, nil
-}
-
-// accountsURL accepts only loopback overrides, because the accounts server
-// receives the client secret and refresh token.
-func accountsURL(override string) (*url.URL, error) {
-	if override == "" {
-		return request.ParseBaseURL(defaultAccountsURL)
-	}
-	u, err := request.ParseBaseURL(override)
-	if err != nil {
-		return nil, fmt.Errorf("ZSPR_ACCOUNTS_URL: %w", err)
-	}
-	if !request.IsLoopbackHost(u.Hostname()) {
-		return nil, errors.New("ZSPR_ACCOUNTS_URL must be a loopback address, such as http://127.0.0.1:8080")
-	}
-	return u, nil
 }
 
 // Token returns an access token, refreshing it if needed.
@@ -151,7 +132,7 @@ func (c *Credentials) storedToken(ctx context.Context) (string, error) {
 		return tokens.AccessToken, nil
 	}
 
-	unlock, err := c.lock(ctx, dir)
+	unlock, err := lockStore(ctx, dir, c.lockTimeout)
 	if err != nil {
 		return "", err
 	}
@@ -196,7 +177,7 @@ func (c *Credentials) DiscardToken(ctx context.Context, rejected string) error {
 	if err != nil {
 		return err
 	}
-	unlock, err := c.lock(ctx, dir)
+	unlock, err := lockStore(ctx, dir, c.lockTimeout)
 	if err != nil {
 		return err
 	}
@@ -217,8 +198,8 @@ func (c *Credentials) fresh(t credstore.Tokens) bool {
 	return request.CheckToken(t.AccessToken) == nil && c.cfg.Now().Add(expiryMargin).Before(t.Expiry)
 }
 
-func (c *Credentials) lock(ctx context.Context, dir string) (unlock func() error, err error) {
-	ctx, cancel := context.WithTimeout(ctx, c.lockTimeout)
+func lockStore(ctx context.Context, dir string, timeout time.Duration) (unlock func() error, err error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	unlock, err = credstore.Lock(ctx, dir)
 	if errors.Is(err, context.DeadlineExceeded) {

@@ -80,6 +80,8 @@ func testSettings(env map[string]string) settings {
 		trustedAPIURL: trustedAPIURL,
 		storeDir:      func() (string, error) { return "", errors.New("the test did not set a store directory") },
 		now:           time.Now,
+		openBrowser:   func(string) error { return errors.New("the test did not expect a browser") },
+		sleep:         sleep,
 	}
 }
 

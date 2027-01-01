@@ -3,6 +3,7 @@ package request
 import (
 	"net/url"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -31,6 +32,18 @@ func TestParseBaseURL(t *testing.T) {
 	} {
 		if _, err := ParseBaseURL(raw); err == nil {
 			t.Errorf("ParseBaseURL(%q) succeeded, want an error", raw)
+		}
+	}
+}
+
+func TestParseBaseURLHidesValue(t *testing.T) {
+	for _, raw := range []string{
+		"https://user:secret@example.com", "https://user:secret", "https://user:secret@exa mple.com",
+		"https://user:%secret@example.com", "user:secret@example.com", "https:user:secret@example.com",
+		"https:///user:secret@example.com", "https://example.com/secret", "https://example.com?secret",
+	} {
+		if _, err := ParseBaseURL(raw); err == nil || strings.Contains(err.Error(), "secret") {
+			t.Errorf("ParseBaseURL(%q) error = %v, want one without the value", raw, err)
 		}
 	}
 }

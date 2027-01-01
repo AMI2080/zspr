@@ -22,11 +22,12 @@ func TestHTTPRequestMatchesPreview(t *testing.T) {
 	defer server.Close()
 
 	req, err := Build(Spec{
-		BaseURL:  server.URL,
-		Method:   "post",
-		Endpoint: "zsapi/a%2Fb/?z=1",
-		Query:    []string{"name=بوابة", "a=1,2"},
-		Body:     BodyInput{Form: []string{"b=x y", "a=1"}},
+		BaseURL:   server.URL,
+		Method:    "post",
+		Endpoint:  "zsapi/a%2Fb/?z=1",
+		Query:     []string{"name=بوابة", "a=1,2"},
+		Body:      BodyInput{Form: []string{"b=x y", "a=1"}},
+		UserAgent: "zspr/test",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -59,6 +60,7 @@ func TestHTTPRequestMatchesPreview(t *testing.T) {
 	want := got.Method + " " + server.URL + got.RequestURI + "\n" +
 		"Authorization: <redacted>\n" +
 		"Content-Type: " + got.Header.Get("Content-Type") + "\n" +
+		"User-Agent: " + got.Header.Get("User-Agent") + "\n" +
 		"X-Convert-Response: " + got.Header.Get("X-Convert-Response") + "\n" +
 		"\nBody: form\nb=x y\na=1\n"
 	if preview.String() != want {

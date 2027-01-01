@@ -17,21 +17,23 @@ const (
 
 var schemePrefix = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
 
-// ParseBaseURL accepts a scheme, host, and optional port.
+// ParseBaseURL accepts a scheme, host, and optional port. Its errors leave out
+// the value, because a malformed one can hold credentials in any part. For
+// example, url.Parse reports "https://user:password" as an invalid port.
 func ParseBaseURL(raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)
 	if err != nil {
-		return nil, fmt.Errorf("invalid base URL: %w", err)
+		return nil, errors.New("invalid base URL: check its host and port")
 	}
 	switch {
 	case u.Scheme != "http" && u.Scheme != "https":
-		return nil, fmt.Errorf("invalid base URL %q: it must start with http:// or https://", u.Redacted())
+		return nil, errors.New("invalid base URL: it must start with http:// or https://")
 	case u.Hostname() == "":
-		return nil, fmt.Errorf("invalid base URL %q: the host is missing", u.Redacted())
+		return nil, errors.New("invalid base URL: the host is missing")
 	case u.User != nil:
 		return nil, errors.New("invalid base URL: it must not contain a username or password")
 	case u.Path != "" && u.Path != "/", strings.ContainsAny(raw, "?#"):
-		return nil, fmt.Errorf("invalid base URL %q: use only the scheme, host, and port", raw)
+		return nil, errors.New("invalid base URL: use only the scheme, host, and port")
 	}
 	return &url.URL{Scheme: u.Scheme, Host: u.Host}, nil
 }

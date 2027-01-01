@@ -2,8 +2,12 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/AMI2080/zspr/internal/client"
 )
 
 func TestExecute(t *testing.T) {
@@ -23,7 +27,6 @@ func TestExecute(t *testing.T) {
 		{"unknown auth command", []string{"auth", "nope"}, exitUsage, "", "unknown command"},
 		{"unknown option", []string{"--nope"}, exitUsage, "", "unknown flag"},
 		{"missing endpoint", []string{"api"}, exitUsage, "", "requires at least 1 arg"},
-		{"runtime failure", []string{"api", "zsapi/teams/"}, exitRuntime, "", "not implemented"},
 	}
 
 	for _, tt := range tests {
@@ -41,8 +44,13 @@ func TestExecute(t *testing.T) {
 
 // run executes zspr with only the given environment variables.
 func run(env map[string]string, args ...string) (code int, stdout, stderr string) {
+	return runWith(context.Background(), client.DefaultTimeout, env, args...)
+}
+
+func runWith(ctx context.Context, timeout time.Duration, env map[string]string, args ...string) (code int, stdout, stderr string) {
 	var out, errOut bytes.Buffer
-	code = Execute("1.2.3", args, func(name string) string { return env[name] }, &out, &errOut)
+	s := settings{"1.2.3", func(name string) string { return env[name] }, timeout}
+	code = execute(ctx, s, args, &out, &errOut)
 	return code, out.String(), errOut.String()
 }
 

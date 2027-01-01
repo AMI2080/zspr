@@ -2,17 +2,24 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/AMI2080/zspr/internal/client"
 )
 
 const (
-	exitOK      = 0
-	exitRuntime = 1
-	exitUsage   = 2
+	exitOK        = 0
+	exitRuntime   = 1
+	exitUsage     = 2
+	exitAPI       = 3
+	exitAuth      = 4
+	exitCancelled = 130
 )
 
 // exitError carries the exit code for a failure inside a command. Errors
@@ -26,15 +33,26 @@ type exitError struct {
 func (e *exitError) Error() string { return e.err.Error() }
 func (e *exitError) Unwrap() error { return e.err }
 
-// Execute runs zspr with args and returns the process exit code. It reads
-// environment variables only through getenv.
-func Execute(version string, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
-	root := newRootCommand(version, getenv)
+// settings holds what commands need from outside, so tests can replace it.
+type settings struct {
+	version string
+	getenv  func(string) string
+	timeout time.Duration // For each HTTP request.
+}
+
+// Execute runs zspr with args and returns the process exit code. Cancelling ctx
+// stops a request in progress. Environment variables are read through getenv.
+func Execute(ctx context.Context, version string, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+	return execute(ctx, settings{version, getenv, client.DefaultTimeout}, args, stdout, stderr)
+}
+
+func execute(ctx context.Context, s settings, args []string, stdout, stderr io.Writer) int {
+	root := newRootCommand(s)
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 
-	err := root.Execute()
+	err := root.ExecuteContext(ctx)
 	if err == nil {
 		return exitOK
 	}
@@ -47,17 +65,17 @@ func Execute(version string, args []string, getenv func(string) string, stdout, 
 	return exitUsage
 }
 
-func newRootCommand(version string, getenv func(string) string) *cobra.Command {
+func newRootCommand(s settings) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "zspr",
 		Short:         "Send Zoho Sprints API requests from the terminal",
-		Version:       version,
+		Version:       s.version,
 		Args:          cobra.NoArgs,
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		RunE:          showHelp,
 	}
-	root.AddCommand(newAPICommand(getenv), newAuthCommand())
+	root.AddCommand(newAPICommand(s), newAuthCommand())
 	return root
 }
 

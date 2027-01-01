@@ -17,12 +17,13 @@ import (
 
 // Spec is the command-line input for one API request.
 type Spec struct {
-	BaseURL  string
-	Method   string
-	Endpoint string
-	Query    []string // key=value arguments.
-	Body     BodyInput
-	Raw      bool // Keep Zoho's native response format.
+	BaseURL   string
+	Method    string
+	Endpoint  string
+	Query     []string // key=value arguments.
+	Body      BodyInput
+	Raw       bool // Keep Zoho's native response format.
+	UserAgent string
 }
 
 // Request is a validated API request. Preview and HTTPRequest both read it, so
@@ -58,6 +59,7 @@ func Build(spec Spec) (*Request, error) {
 	}
 
 	header := http.Header{}
+	header.Set("User-Agent", spec.UserAgent)
 	if !spec.Raw {
 		header.Set("x-convert-response", "true")
 	}
@@ -74,14 +76,16 @@ func (r *Request) SetToken(token string) error {
 	if token == "" || strings.ContainsFunc(token, func(c rune) bool { return c <= ' ' || c > '~' }) {
 		return errors.New("the access token is empty or contains spaces or other invalid characters")
 	}
-	if r.url.Scheme != "https" && !isLoopback(r.url.Hostname()) {
+	if r.url.Scheme != "https" && !r.IsLoopback() {
 		return fmt.Errorf("refusing to send an access token to %s over plain HTTP: use https://", r.url.Host)
 	}
 	r.header.Set("Authorization", "Zoho-oauthtoken "+token)
 	return nil
 }
 
-func isLoopback(host string) bool {
+// IsLoopback reports whether the request goes to this machine.
+func (r *Request) IsLoopback() bool {
+	host := r.url.Hostname()
 	return strings.EqualFold(host, "localhost") || net.ParseIP(host).IsLoopback()
 }
 

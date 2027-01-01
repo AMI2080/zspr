@@ -2,7 +2,9 @@
 package main
 
 import (
+	"context"
 	"os"
+	"os/signal"
 
 	"github.com/AMI2080/zspr/internal/cli"
 )
@@ -11,5 +13,8 @@ import (
 var version = "dev"
 
 func main() {
-	os.Exit(cli.Execute(version, os.Args[1:], os.Getenv, os.Stdout, os.Stderr))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	// Restore the default after the first Ctrl+C, so a second one always exits.
+	context.AfterFunc(ctx, stop)
+	os.Exit(cli.Execute(ctx, version, os.Args[1:], os.Getenv, os.Stdout, os.Stderr))
 }

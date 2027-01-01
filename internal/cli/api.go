@@ -1,13 +1,17 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/AMI2080/zspr/internal/client"
 	"github.com/AMI2080/zspr/internal/request"
 )
 
@@ -28,7 +32,7 @@ const apiExamples = `  # List workspaces
   # Preview a delete
   zspr api zsapi/team/123/tag/456/ --method DELETE --dry-run`
 
-func newAPICommand(getenv func(string) string) *cobra.Command {
+func newAPICommand(s settings) *cobra.Command {
 	var (
 		spec     request.Spec
 		jsonFile string
@@ -36,8 +40,9 @@ func newAPICommand(getenv func(string) string) *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "api <endpoint> [key=value ...]",
-		Short: "Preview an API request (sending is not implemented yet)",
-		Long: "Preview an API request. Sending is not implemented yet, so use --dry-run.\n\n" +
+		Short: "Send an API request",
+		Long: "Send an API request and print the response body. Set the access token in the\n" +
+			"ZSPR_ACCESS_TOKEN environment variable.\n\n" +
 			"key=value arguments are query parameters for every method. Leave out the\n" +
 			"endpoint's leading slash, because Git Bash can rewrite it as a file path.",
 		Example: apiExamples,
@@ -48,17 +53,30 @@ func newAPICommand(getenv func(string) string) *cobra.Command {
 			if cmd.Flags().Changed("json-file") {
 				spec.Body.JSONFile = &jsonFile
 			}
-			req, err := buildRequest(spec, getenv)
+			spec.UserAgent = "zspr/" + s.version
+			spec.BaseURL = s.getenv("ZSPR_BASE_URL")
+			if spec.BaseURL == "" {
+				spec.BaseURL = defaultBaseURL
+			}
+			req, err := request.Build(spec)
 			if err != nil {
 				return err
 			}
-			if !dryRun {
-				return &exitError{exitRuntime, errors.New("sending requests is not implemented yet: use --dry-run to preview")}
+			token, err := authorize(req, s.getenv)
+			if err != nil {
+				return err
 			}
-			if err := req.Preview(cmd.OutOrStdout()); err != nil {
-				return &exitError{exitRuntime, fmt.Errorf("write preview: %w", err)}
+
+			if dryRun {
+				if err := req.Preview(cmd.OutOrStdout()); err != nil {
+					return &exitError{exitRuntime, fmt.Errorf("write preview: %w", err)}
+				}
+				return nil
 			}
-			return nil
+			if token == "" && !req.IsLoopback() {
+				return &exitError{exitAuth, errors.New("no access token: set ZSPR_ACCESS_TOKEN")}
+			}
+			return send(cmd.Context(), client.New(s.timeout), req, token, cmd.OutOrStdout())
 		},
 	}
 
@@ -74,21 +92,73 @@ func newAPICommand(getenv func(string) string) *cobra.Command {
 	return cmd
 }
 
-// buildRequest completes spec from the environment. Its errors are all usage or
-// configuration errors.
-func buildRequest(spec request.Spec, getenv func(string) string) (*request.Request, error) {
-	spec.BaseURL = getenv("ZSPR_BASE_URL")
-	if spec.BaseURL == "" {
-		spec.BaseURL = defaultBaseURL
+// authorize attaches the access token to req and returns it, or returns "" when
+// none is set.
+func authorize(req *request.Request, getenv func(string) string) (string, error) {
+	token := strings.TrimSpace(getenv("ZSPR_ACCESS_TOKEN"))
+	if token == "" {
+		return "", nil
 	}
-	req, err := request.Build(spec)
+	if err := req.SetToken(token); err != nil {
+		return "", fmt.Errorf("ZSPR_ACCESS_TOKEN: %w", err)
+	}
+	return token, nil
+}
+
+// send sends req once and writes a successful response body to stdout.
+func send(ctx context.Context, c *client.Client, req *request.Request, token string, stdout io.Writer) error {
+	httpReq, err := req.HTTPRequest(ctx)
 	if err != nil {
-		return nil, err
+		return &exitError{exitRuntime, err}
 	}
-	if token := strings.TrimSpace(getenv("ZSPR_ACCESS_TOKEN")); token != "" {
-		if err := req.SetToken(token); err != nil {
-			return nil, fmt.Errorf("ZSPR_ACCESS_TOKEN: %w", err)
+	resp, err := c.Send(httpReq)
+	if err != nil {
+		if ctx.Err() != nil {
+			return &exitError{exitCancelled, errors.New("cancelled")}
 		}
+		return &exitError{exitRuntime, err}
 	}
-	return req, nil
+
+	// Only the HTTP status decides success. Whether a 2xx body can report a
+	// failure in its "status" key is still to be verified against the live API.
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return apiError(resp, token)
+	}
+	if _, err := stdout.Write(resp.Body); err != nil {
+		return &exitError{exitRuntime, fmt.Errorf("write response: %w", err)}
+	}
+	return nil
+}
+
+// rateLimitCode finds Sprints error 7421 as a whole number. The shape of error
+// bodies is undocumented, so it can appear anywhere.
+var rateLimitCode = regexp.MustCompile(`\b7421\b`)
+
+// apiError describes a response that is not 2xx, without the token.
+func apiError(resp *client.Response, token string) error {
+	lines := []string{"the API returned " + resp.Status}
+	if location := resp.Header.Get("Location"); location != "" {
+		lines = append(lines, "Location: "+location)
+	}
+	if body := strings.TrimSpace(string(resp.Body)); body != "" {
+		lines = append(lines, body)
+	}
+
+	code := exitAPI
+	switch resp.StatusCode {
+	case http.StatusUnauthorized:
+		code = exitAuth
+		lines = append(lines, "Hint: the access token is missing, expired, or invalid. Set a new one in ZSPR_ACCESS_TOKEN.")
+	case http.StatusForbidden:
+		lines = append(lines, "Hint: the token may lack a scope, or your Zoho account may lack permission.")
+	}
+	if resp.StatusCode == http.StatusTooManyRequests || rateLimitCode.Match(resp.Body) {
+		lines = append(lines, "Hint: you may have reached the API rate limit. Wait a minute, then try again.")
+	}
+
+	message := strings.Join(lines, "\n")
+	if token != "" {
+		message = strings.ReplaceAll(message, token, "<redacted>")
+	}
+	return &exitError{code, errors.New(message)}
 }

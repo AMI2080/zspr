@@ -163,4 +163,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes dist/*
+        run: |
+          # A tag such as v0.1.0-rc.1 must not become the latest release.
+          [[ $GITHUB_REF_NAME == *-* ]] && prerelease=true || prerelease=false
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --prerelease="$prerelease" --generate-notes dist/*

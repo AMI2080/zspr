@@ -28,6 +28,8 @@ archives:
         formats: [zip]
     files:
       - README.md
+      - LICENSE
+      - THIRD_PARTY_NOTICES.txt
       - docs/setup.md
 
 checksum:

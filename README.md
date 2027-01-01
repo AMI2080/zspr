@@ -7,7 +7,7 @@ A command-line tool for the Zoho Sprints API. It is an independent project, not 
 On Windows, run this in PowerShell. It checks the checksum of the download before it installs anything:
 
 ```powershell
-irm https://raw.githubusercontent.com/AMI2080/zspr/main/packaging/windows/install.ps1 | iex
+irm https://raw.githubusercontent.com/AMI2080/zspr/main/install.ps1 | iex
 ```
 
 Or download the file for your computer from the [latest release](https://github.com/AMI2080/zspr/releases/latest). The [setup guide](docs/setup.md) explains each step for Windows, macOS, and Linux.

@@ -16,17 +16,17 @@ Copy the commands as they are. Replace example values, such as `123`, with your 
 Open PowerShell and run:
 
 ```powershell
-irm https://raw.githubusercontent.com/AMI2080/zspr/main/packaging/windows/install.ps1 | iex
+irm https://raw.githubusercontent.com/AMI2080/zspr/main/install.ps1 | iex
 ```
 
-The command downloads the latest release, checks the file against `checksums.txt`, and installs `zspr` for your Windows account. If the check fails, it installs nothing. You do not need administrator rights. To update `zspr`, run the command again. You can [read the script](../packaging/windows/install.ps1) first.
+The command downloads the latest release, checks the file against `checksums.txt`, and installs `zspr` for your Windows account. If the check fails, it installs nothing. You do not need administrator rights. To update `zspr`, run the command again. You can [read the script](../install.ps1) first.
 
 Windows normally shows no SmartScreen warning this way, because the browser does not download the file. The file is still not digitally signed.
 
 To install another release, such as a test version, give its name:
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/AMI2080/zspr/main/packaging/windows/install.ps1))) -Version v0.1.0
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/AMI2080/zspr/main/install.ps1))) -Version v0.1.0
 ```
 
 Then continue with [step 4](#4-sign-in). If the command does not work, or you use macOS or Linux, start with step 1.

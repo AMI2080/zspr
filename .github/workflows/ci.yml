@@ -141,7 +141,7 @@ jobs:
           # A release whose file does not match its checksum.
           sed "s/$version/v0.0.0/" files/checksums.txt > site/download/v0.0.0/checksums.txt
           echo changed > site/download/v0.0.0/zspr_v0.0.0_windows_amd64.zip
-          cp packaging/windows/install.ps1 site/
+          cp install.ps1 site/
           python -m http.server 8098 --bind 127.0.0.1 --directory site > server.log 2>&1 &
           curl -sS --retry 10 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8098
       # Windows blocks scripts by default, so the installer must work without them.

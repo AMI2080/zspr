@@ -27,7 +27,7 @@ func TestPermissionScopes(t *testing.T) {
 	}
 
 	// Zoho's documentation names 86 scopes in its requests.
-	all := (Permissions{Tests: true, Other: true, Delete: true}).Scopes()
+	all := AllPermissions.Scopes()
 	slices.Sort(all)
 	if n := len(slices.Compact(slices.Clone(all))); n != 86 || len(all) != n {
 		t.Errorf("all permissions = %d scopes, %d different ones, want 86", len(all), n)
@@ -40,7 +40,7 @@ func TestAllPermissionsFitInWindowsStore(t *testing.T) {
 	token := strings.Repeat("x", 200)
 	data, err := json.Marshal(credstore.Tokens{
 		RefreshToken: token, AccessToken: token, Expiry: time.Now(), DataCenter: "us",
-		Scopes: Permissions{Tests: true, Other: true, Delete: true}.Scopes(),
+		Scopes: AllPermissions.Scopes(),
 	})
 	if err != nil || len(data) > 2560 {
 		t.Errorf("the entry has %d bytes, %v", len(data), err)

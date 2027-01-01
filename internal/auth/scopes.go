@@ -47,6 +47,9 @@ type Permissions struct {
 	Delete bool // Delete data in the parts above and in the default ones.
 }
 
+// AllPermissions gives every scope that Zoho documents for Sprints requests.
+var AllPermissions = Permissions{Tests: true, Other: true, Delete: true}
+
 // Scopes returns the default scopes and those for p.
 func (p Permissions) Scopes() []string {
 	list := slices.Clone(DefaultScopes)

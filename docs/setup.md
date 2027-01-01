@@ -69,6 +69,15 @@ If the check fails, do not run the file. Delete it and download it again. If it 
 
 ### Windows
 
+1. In your `Downloads` folder, right-click the ZIP file and select **Extract All**.
+2. Open the new folder and double-click `zspr.exe`. If you see "Windows protected your PC", read [the security warning section](#if-you-see-a-security-warning).
+3. Press Enter to install `zspr` for your Windows account. You do not need administrator rights.
+4. Open a new PowerShell window. Use `zspr` only from there: a double-click only installs it.
+
+To update `zspr`, repeat these steps with the new version. To remove it, run `zspr auth logout`, then delete the folder `%LOCALAPPDATA%\Programs\zspr`.
+
+You can also install it with PowerShell:
+
 ```powershell
 cd "$HOME\Downloads"
 $dir = "$env:LOCALAPPDATA\Programs\zspr"

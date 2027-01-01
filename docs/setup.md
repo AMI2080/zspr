@@ -92,6 +92,15 @@ Close PowerShell and open it again.
 
 ### macOS
 
+1. In your `Downloads` folder, double-click the downloaded file to extract it.
+2. Open the new folder and double-click `install.command`. If macOS blocks it, read [the security warning section](#if-you-see-a-security-warning).
+3. Press Return, then enter your computer password if asked. You need an administrator account.
+4. Open a new Terminal window and use `zspr` there.
+
+To update `zspr`, repeat these steps with the new version. To remove it, run `zspr auth logout`, then `sudo rm /usr/local/bin/zspr`.
+
+You can also install it with commands:
+
 ```bash
 cd ~/Downloads
 mkdir -p zspr-v0.1.0
@@ -101,6 +110,18 @@ sudo install -m 755 zspr-v0.1.0/zspr /usr/local/bin/zspr
 ```
 
 ### Linux
+
+On Ubuntu, Debian, Fedora, and similar systems, download the package for your computer instead of the `.tar.gz` file. It has the same name, but ends in `.deb` or `.rpm`. Double-click it to open your software installer. If nothing opens, run one of these commands:
+
+```bash
+cd ~/Downloads
+sudo apt install ./zspr_v0.1.0_linux_amd64.deb   # Ubuntu and Debian
+sudo dnf install ./zspr_v0.1.0_linux_amd64.rpm   # Fedora and Red Hat
+```
+
+To update `zspr`, install the new package the same way. To remove it, run `zspr auth logout`, then `sudo apt remove zspr` or `sudo dnf remove zspr`.
+
+On other systems, use the `.tar.gz` file:
 
 ```bash
 cd ~/Downloads
@@ -125,7 +146,7 @@ The first command shows the version you downloaded. The second shows the list of
 The current files are **not digitally signed**, so your computer can block them the first time. Continue only if you downloaded the file from the releases page and the check in step 2 passed.
 
 - **Windows (SmartScreen):** You may see "Windows protected your PC". Select **More info**, then **Run anyway**, for this file only.
-- **macOS (Gatekeeper):** You may see a message that Apple cannot check the app. Select **Done**. Open **System Settings**, then **Privacy & Security**, and select **Open Anyway** for `zspr`. Run the command again and confirm if asked.
+- **macOS (Gatekeeper):** You may see a message that Apple cannot check the app. Select **Done**. Open **System Settings**, then **Privacy & Security**, and select **Open Anyway**. Then open the file or run the command again, and confirm if asked. You may need to do this once for `install.command` and once for `zspr`.
 
 Do not turn off SmartScreen or Gatekeeper for the whole computer. If you cannot allow the file, a company policy may block it. Contact your administrator.
 

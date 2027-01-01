@@ -4,11 +4,13 @@ version: 2
 project_name: zspr
 
 builds:
-  - main: ./cmd/zspr
+  - &build
+    id: zspr
+    main: ./cmd/zspr
     binary: zspr
     env:
       - CGO_ENABLED=0
-    goos: [windows, darwin, linux]
+    goos: [windows, linux]
     goarch: [amd64, arm64]
     flags:
       - -trimpath
@@ -19,9 +21,15 @@ builds:
         -s -w -X main.version=v{{ .Version }}
         -X main.clientID={{ envOrDefault "ZSPR_RELEASE_CLIENT_ID" "" }}
         -X main.clientSecret={{ envOrDefault "ZSPR_RELEASE_CLIENT_SECRET" "" }}
+  # A separate build, because only the macOS archives have install.command.
+  - <<: *build
+    id: macos
+    goos: [darwin]
 
 archives:
-  - name_template: zspr_v{{ .Version }}_{{ .Os }}_{{ .Arch }}
+  - id: zspr
+    ids: [zspr]
+    name_template: &name zspr_v{{ .Version }}_{{ .Os }}_{{ .Arch }}
     formats: [tar.gz]
     format_overrides:
       - goos: windows
@@ -31,6 +39,36 @@ archives:
       - LICENSE
       - THIRD_PARTY_NOTICES.txt
       - docs/setup.md
+  - id: macos
+    ids: [macos]
+    name_template: *name
+    formats: [tar.gz]
+    files:
+      - README.md
+      - LICENSE
+      - THIRD_PARTY_NOTICES.txt
+      - docs/setup.md
+      - src: packaging/macos/install.command
+        strip_parent: true
+        info:
+          mode: 0755
+
+nfpms:
+  - ids: [zspr]
+    file_name_template: *name
+    formats: [deb, rpm]
+    homepage: https://github.com/AMI2080/zspr
+    description: Command-line tool for the Zoho Sprints API
+    maintainer: Abdelrhman Mohamed <AMI2080@users.noreply.github.com>
+    license: MIT
+    section: utils
+    contents:
+      - src: LICENSE
+        dst: /usr/share/doc/zspr/copyright
+      - src: THIRD_PARTY_NOTICES.txt
+        dst: /usr/share/doc/zspr/THIRD_PARTY_NOTICES.txt
+      - src: docs/setup.md
+        dst: /usr/share/doc/zspr/setup.md
 
 checksum:
   name_template: checksums.txt

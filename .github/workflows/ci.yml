@@ -74,3 +74,61 @@ jobs:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
         run: go build -o /dev/null ./cmd/zspr
+
+  # Builds the same files as a release, without the Zoho client.
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          version: v2.20.7
+          args: release --snapshot --clean
+      - name: Install and remove the .deb package
+        run: |
+          sudo apt-get install -y ./dist/zspr_*_linux_amd64.deb
+          /usr/bin/zspr --version | grep -F SNAPSHOT
+          sudo apt-get remove -y zspr
+          [ ! -e /usr/bin/zspr ]
+      - name: Install and remove the .rpm package
+        run: |
+          docker run --rm -v "$PWD/dist:/dist:ro" fedora:latest bash -euxc '
+            dnf install -y /dist/zspr_*_linux_amd64.rpm
+            /usr/bin/zspr --version | grep -F SNAPSHOT
+            dnf remove -y zspr
+            [ ! -e /usr/bin/zspr ]'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-archive
+          path: dist/*_darwin_arm64.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  macos-installer:
+    needs: packages
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos-archive
+      - name: Extract the archive
+        run: |
+          mkdir "my download"
+          tar -xzf zspr_*_darwin_arm64.tar.gz -C "my download"
+      - name: Decline the installation
+        run: |
+          echo n | "./my download/install.command" | grep -F "Nothing was changed"
+          [ ! -e /usr/local/bin/zspr ]
+      - name: Install, then install again
+        run: |
+          for answer in "" y; do
+            echo "$answer" | "./my download/install.command"
+            /usr/local/bin/zspr --version | grep -F SNAPSHOT
+          done

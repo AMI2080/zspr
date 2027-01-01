@@ -47,12 +47,12 @@ func receive(t *testing.T, method string, body *Body, check func(*http.Request))
 }
 
 func TestParseMethod(t *testing.T) {
-	for raw, want := range map[string]string{"get": "GET", "Post": "POST", "DELETE": "DELETE"} {
+	for raw, want := range map[string]string{"get": "GET", "Post": "POST", "put": "PUT", "patch": "PATCH", "DELETE": "DELETE"} {
 		if got, err := ParseMethod(raw); err != nil || got != want {
 			t.Errorf("ParseMethod(%q) = %q, %v; want %q", raw, got, err, want)
 		}
 	}
-	for _, raw := range []string{"", "PUT", "PATCH", "GET "} {
+	for _, raw := range []string{"", "HEAD", "OPTIONS", "GET "} {
 		if _, err := ParseMethod(raw); err == nil {
 			t.Errorf("ParseMethod(%q) succeeded, want an error", raw)
 		}
@@ -71,6 +71,7 @@ func TestFieldBodies(t *testing.T) {
 		input  BodyInput
 	}{
 		{"form", http.MethodPost, BodyInput{Form: args}},
+		{"form on PATCH", http.MethodPatch, BodyInput{Form: args}},
 		{"form on DELETE", http.MethodDelete, BodyInput{Form: args}},
 		{"multipart", http.MethodPost, BodyInput{Multipart: args}},
 	}
@@ -137,7 +138,7 @@ func TestJSONBodyKeepsBytes(t *testing.T) {
 }
 
 func TestNoBody(t *testing.T) {
-	for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodDelete} {
+	for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
 		if body, err := buildBody(method, BodyInput{}); body != nil || err != nil {
 			t.Errorf("buildBody(%s) = %v, %v; want no body", method, body, err)
 		}
@@ -159,6 +160,8 @@ func TestInvalidBodies(t *testing.T) {
 		{"multipart on GET", "GET", BodyInput{Multipart: fields}, "cannot have a body"},
 		{"JSON on GET", "GET", BodyInput{JSONFile: valid}, "cannot have a body"},
 		{"multipart on DELETE", "DELETE", BodyInput{Multipart: fields}, "do not support"},
+		{"form on PUT", "PUT", BodyInput{Form: fields}, "do not support"},
+		{"multipart on PATCH", "PATCH", BodyInput{Multipart: fields}, "do not support"},
 		{"JSON on DELETE", "DELETE", BodyInput{JSONFile: valid}, "do not support"},
 		{"form and multipart", "POST", BodyInput{Form: fields, Multipart: fields}, "only one"},
 		{"form and JSON", "POST", BodyInput{Form: fields, JSONFile: valid}, "only one"},

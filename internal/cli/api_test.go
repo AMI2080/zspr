@@ -44,6 +44,10 @@ func TestAPIPreview(t *testing.T) {
 			"DELETE " + base + "x\n" + auth + form + convert + "\nBody: form\na=\"1\\n\\x1b[2Jb=2\"\n"},
 		{"JSON", []string{"x", "-X", "POST", "--json-file", jsonFile},
 			"POST " + base + "x\n" + auth + "Content-Type: application/json\n" + convert + "\nBody: json\n{ \"name\": \"بوابة\" }\n"},
+		{"PATCH", []string{"x", "-X", "PATCH", "--form", "ids=[1]"},
+			"PATCH " + base + "x\n" + auth + form + convert + "\nBody: form\nids=[1]\n"},
+		{"If-Match", []string{"x", "-X", "PUT", "--if-match", "ea91", "--json-file", jsonFile},
+			"PUT " + base + "x\n" + auth + "Content-Type: application/json\nIf-Match: ea91\n" + convert + "\nBody: json\n{ \"name\": \"بوابة\" }\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -104,12 +108,14 @@ func TestAPIUsageErrors(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"method", []string{"x", "-X", "PUT"}, "unsupported method"},
+		{"method", []string{"x", "-X", "HEAD"}, "unsupported method"},
 		{"endpoint host", []string{"//example.com/x"}, "must not contain a host"},
 		{"query field", []string{"x", "name"}, "key=value"},
 		{"form on GET", []string{"x", "--form", "a=1"}, "cannot have a body"},
 		{"multipart on DELETE", []string{"x", "-X", "DELETE", "--multipart", "a=1"}, "do not support"},
 		{"two bodies", []string{"x", "-X", "POST", "--form", "a=1", "--multipart", "b=2"}, "only one"},
+		{"empty If-Match", []string{"x", "-X", "PUT", "--if-match", ""}, "--if-match"},
+		{"If-Match with a line break", []string{"x", "-X", "PUT", "--if-match", "a\nb"}, "--if-match"},
 		{"empty JSON path", []string{"x", "-X", "POST", "--json-file", ""}, "read JSON file"},
 	}
 	for _, tt := range tests {
@@ -212,6 +218,25 @@ func TestAPISend(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAPIVersionMismatch(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Method + " " + r.Header.Get("If-Match"); got != "PATCH old" {
+			t.Errorf("request = %q", got)
+		}
+		w.Header().Set("ETag", "new")
+		w.WriteHeader(http.StatusPreconditionFailed)
+	}))
+	defer server.Close()
+
+	env := map[string]string{"ZSPR_BASE_URL": server.URL, "ZSPR_ACCESS_TOKEN": fixtureToken}
+	code, stdout, stderr := run(env, "api", "x", "-X", "PATCH", "--if-match", "old")
+	if code != exitAPI {
+		t.Errorf("exit code = %d, want %d", code, exitAPI)
+	}
+	checkOutput(t, "stdout", stdout, "")
+	checkOutput(t, "stderr", stderr, "412 Precondition Failed\nETag: new\nHint: ")
 }
 
 func TestAPIInterruptedRequest(t *testing.T) {

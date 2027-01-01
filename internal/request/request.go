@@ -22,7 +22,8 @@ type Spec struct {
 	Endpoint  string
 	Query     []string // key=value arguments.
 	Body      BodyInput
-	Raw       bool // Keep Zoho's native response format.
+	Raw       bool    // Keep Zoho's native response format.
+	IfMatch   *string // The If-Match header; nil when the option was not given.
 	UserAgent string
 }
 
@@ -66,6 +67,12 @@ func Build(spec Spec) (*Request, error) {
 	if body != nil {
 		header.Set("Content-Type", body.ContentType)
 	}
+	if spec.IfMatch != nil {
+		if !isVisibleASCII(*spec.IfMatch) {
+			return nil, errors.New("the --if-match value is empty or contains spaces or other invalid characters")
+		}
+		header.Set("If-Match", *spec.IfMatch)
+	}
 	return &Request{method: method, url: u, header: header, body: body}, nil
 }
 
@@ -85,10 +92,15 @@ func (r *Request) SetToken(token string) error {
 // CheckToken rejects a token that cannot be sent in a header. Anything outside
 // visible ASCII is a copying mistake or a damaged response.
 func CheckToken(token string) error {
-	if token == "" || strings.ContainsFunc(token, func(c rune) bool { return c <= ' ' || c > '~' }) {
+	if !isVisibleASCII(token) {
 		return errors.New("the access token is empty or contains spaces or other invalid characters")
 	}
 	return nil
+}
+
+// isVisibleASCII reports whether s is not empty and has only visible ASCII.
+func isVisibleASCII(s string) bool {
+	return s != "" && !strings.ContainsFunc(s, func(c rune) bool { return c <= ' ' || c > '~' })
 }
 
 // Origin returns the scheme and host that the request goes to.

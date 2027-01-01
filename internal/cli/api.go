@@ -28,6 +28,9 @@ const apiExamples = `  # List workspaces
   # Create a project
   zspr api zsapi/team/123/projects/ --method POST --form 'name=Customer Portal' --form owner=456 --form projgroup=789
 
+  # Update a test case
+  zspr api zsapi/team/123/projects/456/testcases/789/ --method PATCH --json-file changes.json
+
   # Preview a delete
   zspr api zsapi/team/123/tag/456/ --method DELETE --dry-run`
 
@@ -35,6 +38,7 @@ func newAPICommand(s settings) *cobra.Command {
 	var (
 		spec     request.Spec
 		jsonFile string
+		ifMatch  string
 		dryRun   bool
 	)
 	cmd := &cobra.Command{
@@ -58,6 +62,9 @@ func newAPICommand(s settings) *cobra.Command {
 			if cmd.Flags().Changed("json-file") {
 				spec.Body.JSONFile = &jsonFile
 			}
+			if cmd.Flags().Changed("if-match") {
+				spec.IfMatch = &ifMatch
+			}
 			req, creds, err := prepare(cmd, s, spec)
 			if err != nil {
 				return err
@@ -75,11 +82,12 @@ func newAPICommand(s settings) *cobra.Command {
 
 	flags := cmd.Flags()
 	flags.SortFlags = false
-	flags.StringVarP(&spec.Method, "method", "X", http.MethodGet, "`method`: GET, POST, or DELETE")
+	flags.StringVarP(&spec.Method, "method", "X", http.MethodGet, "`method`: GET, POST, PUT, PATCH, or DELETE")
 	// StringArray, unlike StringSlice, keeps commas in values.
 	flags.StringArrayVar(&spec.Body.Form, "form", nil, "add a URL-encoded form field, as `key=value`; repeatable")
 	flags.StringArrayVar(&spec.Body.Multipart, "multipart", nil, "add a multipart text field, as `key=value`; repeatable")
 	flags.StringVar(&jsonFile, "json-file", "", "read a JSON request body from the file at `path`")
+	flags.StringVar(&ifMatch, "if-match", "", "change the data only if its current version is still `etag`")
 	flags.BoolVar(&spec.Raw, "raw", false, "request Zoho's native response format")
 	flags.BoolVar(&dryRun, "dry-run", false, "preview the request without sending it")
 	return cmd
@@ -250,6 +258,12 @@ func apiError(resp *client.Response, token string, source auth.Source) error {
 		lines = append(lines, "Hint: "+scopeHints[source])
 	case resp.StatusCode == http.StatusForbidden:
 		lines = append(lines, "Hint: the token may lack a scope, or your Zoho account may lack permission.")
+	}
+	if resp.StatusCode == http.StatusPreconditionFailed {
+		if etag := resp.Header.Get("ETag"); etag != "" {
+			lines = append(lines, "ETag: "+etag)
+		}
+		lines = append(lines, "Hint: the data is not at the version in --if-match. Read it again, then use its current ETag.")
 	}
 	if resp.StatusCode == http.StatusTooManyRequests || rateLimitCode.Match(resp.Body) {
 		lines = append(lines, "Hint: you may have reached the API rate limit. Wait a minute, then try again.")

@@ -29,12 +29,13 @@ const (
 // loginFixture is a fake accounts server and a clock that only Sleep moves.
 // Every secret contains "hush".
 type loginFixture struct {
-	env    map[string]string
-	dir    string
-	now    time.Time
-	url    string
-	opts   LoginOptions
-	prompt strings.Builder
+	env     map[string]string
+	dir     string
+	now     time.Time
+	url     string
+	opts    LoginOptions
+	builtIn credstore.Client
+	prompt  strings.Builder
 
 	startStatus int
 	start       map[string]any // The reply to the sign-in request.
@@ -120,6 +121,8 @@ func (f *loginFixture) newLogin() (*Login, error) {
 		StoreDir: func() (string, error) { return f.dir, nil },
 		Now:      func() time.Time { return f.now },
 		Warn:     func(message string) { f.warnings = append(f.warnings, message) },
+
+		BuiltInClient: f.builtIn,
 	}, f.opts)
 }
 
@@ -445,6 +448,86 @@ func TestLoginStoredClient(t *testing.T) {
 	_, err = f.run(t.Context(), t)
 	check(t, err)
 	expectSignIn(t, credstore.Keyring(), "hush-refresh")
+}
+
+func TestLoginPicksClient(t *testing.T) {
+	// The fake server accepts only this ID and secret, so each other client
+	// that is not expected to be used has a different one.
+	builtIn := credstore.Client{ID: "id", Secret: "hush-client", BuiltIn: true}
+	own := credstore.Client{ID: "id", Secret: "hush-client"}
+	old := credstore.Client{ID: "hush-old", Secret: "hush-old", BuiltIn: true}
+	otherOwn := credstore.Client{ID: "hush-own", Secret: "hush-own"}
+	otherBuiltIn := credstore.Client{ID: "hush-new", Secret: "hush-new", BuiltIn: true}
+	none := credstore.Client{}
+	tests := []struct {
+		name            string
+		builtIn, stored credstore.Client
+		file, flag      bool
+		want            credstore.Client
+	}{
+		{"first sign-in", builtIn, none, false, false, builtIn},
+		{"after an update", builtIn, old, false, false, builtIn},
+		{"own client stays", otherBuiltIn, own, false, false, own},
+		{"file replaces built-in", otherBuiltIn, otherBuiltIn, true, false, own},
+		{"back to built-in", builtIn, otherOwn, false, true, builtIn},
+		{"build from source", none, builtIn, false, false, builtIn},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newLoginFixture(t, approved)
+			f.builtIn, f.opts.BuiltInClient = tt.builtIn, tt.flag
+			if !tt.file {
+				f.opts.ClientFile = nil
+			}
+			if tt.stored != none {
+				check(t, credstore.Keyring().SaveClient(tt.stored))
+			}
+			_, err := f.run(t.Context(), t)
+			check(t, err)
+			if got, err := credstore.Keyring().Client(); err != nil || got != tt.want {
+				t.Errorf("the wrong client was stored (built in: %t, want %t), error = %v", got.BuiltIn, tt.want.BuiltIn, err)
+			}
+		})
+	}
+}
+
+func TestLoginWithoutBuiltInClient(t *testing.T) {
+	f := newLoginFixture(t, approved)
+	f.opts.ClientFile, f.opts.BuiltInClient = nil, true
+	if _, err := f.newLogin(); err == nil || !strings.Contains(err.Error(), "no built-in client") {
+		t.Errorf("error = %v", err)
+	}
+}
+
+func TestLoginRejectedBuiltInClient(t *testing.T) {
+	rejected := `{"error":"invalid_client"}`
+	for _, atStart := range []bool{true, false} {
+		f := newLoginFixture(t, rejected)
+		f.builtIn = credstore.Client{ID: "id", Secret: "hush-client", BuiltIn: true}
+		f.opts.ClientFile = nil
+		if atStart {
+			f.start = map[string]any{"error": "invalid_client"}
+		}
+		_, err := f.run(t.Context(), t)
+		expectUpdateMessage(t, err)
+	}
+}
+
+// expectUpdateMessage requires every way to sign in that does not need the
+// rejected client, and none that does.
+func expectUpdateMessage(t *testing.T, err error) {
+	t.Helper()
+	if target := new(SignInError); !errors.As(err, &target) {
+		t.Fatalf("error = %v, want a SignInError", err)
+	}
+	for _, want := range []string{"/releases/latest", "--client-file", "zspr api --help"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %q, want it to contain %q", err, want)
+		}
+	}
+	if strings.Contains(err.Error(), "administrator") || strings.Contains(err.Error(), "--built-in-client") {
+		t.Errorf("error = %q suggests something that cannot work", err)
+	}
 }
 
 func TestLoginSwitchesStorage(t *testing.T) {

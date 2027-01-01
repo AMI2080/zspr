@@ -38,11 +38,25 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - name: Check the Zoho client
+        env:
+          ZSPR_RELEASE_CLIENT_ID: ${{ secrets.ZSPR_RELEASE_CLIENT_ID }}
+          ZSPR_RELEASE_CLIENT_SECRET: ${{ secrets.ZSPR_RELEASE_CLIENT_SECRET }}
+        run: |
+          for name in ZSPR_RELEASE_CLIENT_ID ZSPR_RELEASE_CLIENT_SECRET; do
+            if [[ ! ${!name} =~ ^[A-Za-z0-9._-]+$ ]]; then
+              echo "::error::The Actions secret $name is missing, or has spaces or unexpected characters."
+              exit 1
+            fi
+          done
       - name: Build archives and checksums
         uses: goreleaser/goreleaser-action@v7
         with:
           version: v2.20.7
           args: release --clean
+        env:
+          ZSPR_RELEASE_CLIENT_ID: ${{ secrets.ZSPR_RELEASE_CLIENT_ID }}
+          ZSPR_RELEASE_CLIENT_SECRET: ${{ secrets.ZSPR_RELEASE_CLIENT_SECRET }}
       - uses: actions/upload-artifact@v7
         with:
           name: release-files
@@ -89,15 +103,20 @@ jobs:
           ./extracted/zspr --version | tee version.txt
           grep -qF "$GITHUB_REF_NAME" version.txt
           ./extracted/zspr --help
-      - name: Send a local request
+      - name: Send local requests
         env:
           ZSPR_BASE_URL: http://127.0.0.1:8099
+          ZSPR_ACCOUNTS_URL: http://127.0.0.1:8099
         run: |
           python=$(command -v python || command -v python3)
           "$python" -m http.server 8099 --bind 127.0.0.1 &
           trap 'kill $!' EXIT
           curl -sS --retry 10 --retry-delay 1 --retry-connrefused -o /dev/null "$ZSPR_BASE_URL"
           ./extracted/zspr api version.txt | grep -qF "$GITHUB_REF_NAME"
+          # This server answers every POST with 501. Without a built-in client,
+          # zspr stops before it sends one.
+          ./extracted/zspr auth login --no-browser --insecure-storage 2> login.txt || true
+          grep -F "HTTP 501" login.txt
 
   # Runs even after a failure, so the summary always covers every target.
   summary:
@@ -119,7 +138,7 @@ jobs:
             echo "| --- | --- |"
             for target in {windows,darwin,linux}_{amd64,arm64}; do
               if grep -qxF "smoke ($target)=success" jobs.txt; then
-                echo "| $target | Executed: --version, --help, and a local request passed |"
+                echo "| $target | Executed: --version, --help, and local requests passed |"
               else
                 echo "| $target | Build-only: no successful run |"
               fi

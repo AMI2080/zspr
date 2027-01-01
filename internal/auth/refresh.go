@@ -21,16 +21,14 @@ func (c *Credentials) refresh(ctx context.Context, zc credstore.Client, refreshT
 	}
 
 	rejected := "the sign-in is no longer valid (invalid_code): run zspr auth login"
-	fixClient := loginWithClientFile
 	if c.Source == RefreshTokenEnv {
 		rejected = "Zoho rejected the refresh token (invalid_code): sign in again and replace ZSPR_REFRESH_TOKEN"
-		fixClient = "replace ZSPR_CLIENT_ID and ZSPR_CLIENT_SECRET"
 	}
 	if !r.throttled() {
 		if r.errorName == "invalid_code" {
 			return grant{}, &SignInError{rejected}
 		}
-		if err := r.clientError(fixClient); err != nil {
+		if err := r.clientError(c.cfg, zc, c.Source); err != nil {
 			return grant{}, err
 		}
 	}

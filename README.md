@@ -4,11 +4,13 @@ A command-line tool for the Zoho Sprints API. It is in early development.
 
 ## Usage
 
-Sign in from the browser. The first time, pass the client file from your administrator. You can delete it afterwards.
+Sign in from the browser with a Zoho account in the Saudi Arabia data center:
 
 ```sh
-zspr auth login --client-file ./zspr-client.json
+zspr auth login
 ```
+
+Releases include a Zoho client for this. Builds from source do not, so pass your own the first time with `zspr auth login --client-file ./zspr-client.json`. The [setup guide](docs/setup.md#use-your-own-zoho-client) explains how to create one.
 
 The credentials are kept in Windows Credential Manager, macOS Keychain, or Linux Secret Service. Run `zspr auth login --help` for other options.
 

@@ -74,7 +74,7 @@ func run(env map[string]string, args ...string) (code int, stdout, stderr string
 
 func testSettings(env map[string]string) settings {
 	return settings{
-		version:       "1.2.3",
+		build:         Build{Version: "1.2.3"},
 		getenv:        func(name string) string { return env[name] },
 		http:          client.New(client.DefaultTimeout),
 		trustedAPIURL: trustedAPIURL,

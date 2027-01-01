@@ -13,6 +13,7 @@ import (
 	"github.com/AMI2080/zspr/internal/auth"
 	"github.com/AMI2080/zspr/internal/client"
 	"github.com/AMI2080/zspr/internal/credstore"
+	"github.com/AMI2080/zspr/internal/request"
 )
 
 const (
@@ -42,7 +43,7 @@ const trustedAPIURL = "https://sprintsapi.zoho.sa"
 // trusted API must not become configurable for users, because an environment
 // variable could then redirect stored tokens.
 type settings struct {
-	version       string
+	build         Build
 	getenv        func(string) string
 	http          *client.Client
 	trustedAPIURL string
@@ -52,7 +53,7 @@ type settings struct {
 	sleep         func(context.Context, time.Duration) error
 }
 
-func (s settings) userAgent() string { return "zspr/" + s.version }
+func (s settings) userAgent() string { return "zspr/" + s.build.Version }
 
 func (s settings) authConfig(cmd *cobra.Command) auth.Config {
 	return auth.Config{
@@ -62,14 +63,31 @@ func (s settings) authConfig(cmd *cobra.Command) auth.Config {
 		StoreDir:  s.storeDir,
 		Now:       s.now,
 		Warn:      func(message string) { fmt.Fprintln(cmd.ErrOrStderr(), "Warning:", message) },
+
+		BuiltInClient: s.build.client(),
 	}
+}
+
+// Build holds the values that the linker sets in releases.
+type Build struct {
+	Version      string
+	ClientID     string
+	ClientSecret string
+}
+
+// client returns an empty client unless both of its values can be used.
+func (b Build) client() credstore.Client {
+	if request.CheckToken(b.ClientID) != nil || request.CheckToken(b.ClientSecret) != nil {
+		return credstore.Client{}
+	}
+	return credstore.Client{ID: b.ClientID, Secret: b.ClientSecret, BuiltIn: true}
 }
 
 // Execute runs zspr with args and returns the process exit code. Cancelling ctx
 // stops a request in progress. Environment variables are read through getenv.
-func Execute(ctx context.Context, version string, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+func Execute(ctx context.Context, build Build, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
 	return execute(ctx, settings{
-		version:       version,
+		build:         build,
 		getenv:        getenv,
 		http:          client.New(client.DefaultTimeout),
 		trustedAPIURL: trustedAPIURL,
@@ -103,7 +121,7 @@ func newRootCommand(s settings) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "zspr",
 		Short:         "Send Zoho Sprints API requests from the terminal",
-		Version:       s.version,
+		Version:       s.build.Version,
 		Args:          cobra.NoArgs,
 		SilenceErrors: true,
 		SilenceUsage:  true,

@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/zalando/go-keyring"
+
+	"github.com/AMI2080/zspr/internal/credstore"
 )
 
 // newLoginServer approves the first poll. It calls started when a sign-in begins.
@@ -72,6 +74,27 @@ func TestLoginThenAPI(t *testing.T) {
 	}
 }
 
+func TestLoginWithBuiltInClient(t *testing.T) {
+	s, _ := loginSettings(t, newLoginServer(t, func() {}))
+	s.sleep = func(context.Context, time.Duration) error { return nil }
+	s.build.ClientID, s.build.ClientSecret = "id", "secret-client"
+	code, _, stderr := runWith(t.Context(), s, "auth", "login", "--no-browser")
+	if code != exitOK || strings.Contains(stderr, "secret-") {
+		t.Errorf("exit code = %d, stderr = %q", code, stderr)
+	}
+}
+
+func TestBuildClient(t *testing.T) {
+	for _, b := range []Build{{}, {ClientID: "id"}, {ClientSecret: "secret"}, {ClientID: "id\n", ClientSecret: "secret"}} {
+		if (b.client() != credstore.Client{}) {
+			t.Errorf("an incomplete client was accepted from %q", b)
+		}
+	}
+	if got := (Build{ClientID: "id", ClientSecret: "secret"}).client(); got.ID != "id" || got.Secret != "secret" || !got.BuiltIn {
+		t.Error("the client does not match the build")
+	}
+}
+
 func TestLoginCancelledWhileWaiting(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -100,7 +123,9 @@ func TestLoginExitCodes(t *testing.T) {
 		{"empty client path", []string{"--client-file", ""}, exitUsage, "read client file"},
 		{"scope with a comma", []string{"--scope", "a,b"}, exitUsage, `"a,b"`},
 		{"scope rejected by Zoho", []string{"--client-file", clientFile, "--scope", "a"}, exitUsage, "--scope"},
-		{"no stored client", nil, exitAuth, "--client-file"},
+		{"no client", nil, exitAuth, "--client-file"},
+		{"no built-in client", []string{"--built-in-client"}, exitUsage, "no built-in client"},
+		{"two clients", []string{"--built-in-client", "--client-file", clientFile}, exitUsage, "built-in-client"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

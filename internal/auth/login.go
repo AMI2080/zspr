@@ -42,7 +42,8 @@ func (e *UsageError) Error() string { return e.message }
 
 // LoginOptions are the choices for one sign-in.
 type LoginOptions struct {
-	ClientFile      *string  // nil uses the stored client.
+	ClientFile      *string  // nil uses the client that findClient picks.
+	BuiltInClient   bool     // Use the built-in client, even if another is stored.
 	Scopes          []string // Empty uses DefaultScopes.
 	InsecureStorage bool
 	Prompt          io.Writer
@@ -55,7 +56,7 @@ type Login struct {
 	cfg      Config
 	opts     LoginOptions
 	accounts accounts
-	client   *credstore.Client // From the client file.
+	client   *credstore.Client // Chosen by an option. Otherwise nil.
 }
 
 // NewLogin validates the options without using the credential store or the
@@ -75,6 +76,12 @@ func NewLogin(cfg Config, opts LoginOptions) (*Login, error) {
 		if l.client, err = readClientFile(*opts.ClientFile); err != nil {
 			return nil, err
 		}
+	}
+	if opts.BuiltInClient {
+		if !cfg.hasBuiltInClient() {
+			return nil, errors.New("this build of zspr has no built-in client: use --client-file <path>, or a release from " + latestRelease)
+		}
+		l.client = &cfg.BuiltInClient
 	}
 	l.accounts, err = newAccounts(cfg)
 	return l, err
@@ -154,8 +161,9 @@ func (l *Login) Run(ctx context.Context) (location string, err error) {
 	return target.String(), nil
 }
 
-// findClient returns the client from the file or, without one, from the store
-// in use.
+// findClient returns the client that an option chose. Without one, it prefers a
+// client that the user imported earlier, and then the built-in one. A stored
+// built-in client comes last, because it can be from an older version.
 func (l *Login) findClient(dir string) (credstore.Client, error) {
 	if l.client != nil {
 		return *l.client, nil
@@ -165,13 +173,18 @@ func (l *Login) findClient(dir string) (credstore.Client, error) {
 		return credstore.Client{}, err
 	}
 	zohoClient, err := store.Client()
+	if l.cfg.hasBuiltInClient() {
+		if err != nil || zohoClient.BuiltIn {
+			return l.cfg.BuiltInClient, nil
+		}
+	}
 	switch {
 	case err == nil:
 		return zohoClient, nil
 	// With --insecure-storage, an unavailable system store only means that
 	// there is no client to reuse.
 	case errors.Is(err, credstore.ErrNotFound), errors.Is(err, credstore.ErrUnavailable):
-		return zohoClient, &SignInError{"no client is stored: get the client file from your administrator, then " + loginWithClientFile}
+		return zohoClient, &SignInError{"this build of zspr has no Zoho client: " + loginWithClientFile + ", or use a release from " + latestRelease}
 	default:
 		return zohoClient, fmt.Errorf("%w (or pass --client-file <path>)", err)
 	}
@@ -202,7 +215,7 @@ func (l *Login) start(ctx context.Context, zc credstore.Client) (device, error) 
 		return device{}, fmt.Errorf("start the sign-in: %w", err)
 	}
 	if !r.throttled() {
-		if err := r.clientError(loginWithClientFile); err != nil {
+		if err := r.clientError(l.cfg, zc, StoredSignIn); err != nil {
 			return device{}, err
 		}
 		// Zoho documents general_error as the result of a scope that does not exist.
@@ -322,7 +335,7 @@ func (l *Login) poll(ctx context.Context, zc credstore.Client, d device) (credst
 			temporary = r.decode(nil)
 			continue
 		}
-		if err := r.clientError(loginWithClientFile); err != nil {
+		if err := r.clientError(l.cfg, zc, StoredSignIn); err != nil {
 			return credstore.Tokens{}, err
 		}
 		switch r.errorName {

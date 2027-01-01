@@ -46,7 +46,13 @@ type Config struct {
 	StoreDir  func() (string, error) // Called only when the store is needed.
 	Now       func() time.Time
 	Warn      func(message string)
+
+	// BuiltInClient is the client that came with this build. It is empty in
+	// builds from source. Anyone can extract it, so it is not a secret.
+	BuiltInClient credstore.Client
 }
+
+func (cfg Config) hasBuiltInClient() bool { return cfg.BuiltInClient != credstore.Client{} }
 
 // Credentials provides the access token from one source.
 type Credentials struct {

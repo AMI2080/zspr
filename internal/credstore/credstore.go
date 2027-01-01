@@ -24,10 +24,11 @@ var (
 		"to keep credentials in a file instead, run zspr auth login --insecure-storage")
 )
 
-// Client is the Zoho client shared by the team.
+// Client is the Zoho client that a sign-in belongs to.
 type Client struct {
-	ID     string `json:"id"`
-	Secret string `json:"secret"`
+	ID      string `json:"id"`
+	Secret  string `json:"secret"`
+	BuiltIn bool   `json:"built_in,omitempty"` // It came with a zspr release, not from the user.
 }
 
 // Tokens is the result of a sign-in. AccessToken may be empty.

@@ -37,13 +37,13 @@ func newLoginCommand(s settings) *cobra.Command {
 		Use:   "login",
 		Short: "Sign in to Zoho from the browser",
 		Long: "Sign in to Zoho from the browser and store the credentials for later commands.\n\n" +
-			"The first sign-in needs the client file from your administrator. Its contents\n" +
-			"are stored too, so you can then delete the file.",
-		Example: `  # Sign in for the first time
-  zspr auth login --client-file ./zspr-client.json
-
-  # Sign in again
+			"Releases of zspr include a Zoho client. To use your own, import it once from a\n" +
+			"client file. It is stored for later sign-ins, so you can then delete the file.",
+		Example: `  # Sign in
   zspr auth login
+
+  # Sign in with your own Zoho client
+  zspr auth login --client-file ./zspr-client.json
 
   # Choose the scopes, replacing the default ones
   zspr auth login --scope ZohoSprints.teams.READ --scope ZohoSprints.release.DELETE`,
@@ -72,10 +72,12 @@ func newLoginCommand(s settings) *cobra.Command {
 
 	flags := cmd.Flags()
 	flags.SortFlags = false
-	flags.StringVar(&clientFile, "client-file", "", "import the Zoho client from the JSON file at `path`; needed for the first sign-in")
+	flags.StringVar(&clientFile, "client-file", "", "use your own Zoho client, from the JSON file at `path`")
+	flags.BoolVar(&opts.BuiltInClient, "built-in-client", false, "use the client in this release again, instead of your own")
 	flags.StringArrayVar(&opts.Scopes, "scope", nil, "request this `scope` instead of the default ones; repeatable")
 	flags.BoolVar(&noBrowser, "no-browser", false, "print the link and code without opening a browser")
 	flags.BoolVar(&opts.InsecureStorage, "insecure-storage", false, "store the credentials in an unencrypted file")
+	cmd.MarkFlagsMutuallyExclusive("client-file", "built-in-client")
 	return cmd
 }
 

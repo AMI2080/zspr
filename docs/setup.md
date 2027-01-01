@@ -1,6 +1,6 @@
 # Set up and use `zspr`
 
-> **Note:** `zspr` is not released yet. Sign-in has not been verified against Zoho yet. This guide describes the planned behavior of `v0.1.0`, which can change before release.
+> **Note:** `zspr` is not released yet. This guide describes the planned behavior of `v0.1.0`, which can change before release.
 
 `zspr` sends requests to Zoho Sprints from a terminal. Each person signs in with their own Zoho account, and the tool has the same permissions as that account. This version supports accounts in the Saudi Arabia data center only.
 
@@ -9,7 +9,6 @@
 You need:
 
 - A Zoho account that uses Zoho Sprints in the Saudi Arabia data center.
-- The client file, `zspr-client.json`, from your administrator.
 - A terminal: **PowerShell** on Windows, or **Terminal** on macOS and Linux.
 
 Copy the commands as they are. Replace example values, such as `123`, with your own.
@@ -66,7 +65,7 @@ grep zspr_v0.1.0_linux_amd64.tar.gz checksums.txt | sha256sum -c -
 
 On macOS and Linux, the result must show `OK` after the file name.
 
-If the check fails, do not run the file. Delete it and download it again. If it fails again, tell your administrator.
+If the check fails, do not run the file. Delete it and download it again. If it fails again, [report the problem](https://github.com/AMI2080/zspr/issues).
 
 ## 3. Install
 
@@ -123,14 +122,24 @@ The current files are **not digitally signed**, so your computer can block them 
 
 Do not turn off SmartScreen or Gatekeeper for the whole computer. If you cannot allow the file, a company policy may block it. Contact your administrator.
 
-## 4. Get the client file
+## 4. Sign in
 
-1. Ask your administrator to share the client file with you in the company's password manager.
-2. Save it as `zspr-client.json` in your `Downloads` folder.
+```text
+zspr auth login
+```
 
-The file contains a secret that the whole team shares. Do not send it by email or chat, add it to Git, or paste its contents into a command.
+1. The command shows a link and a code, then opens your browser. If the browser does not open, open the link yourself and enter the code.
+2. Sign in to your Zoho account. Make sure the code in the browser matches the code in the terminal.
+3. Read the requested permissions and accept them.
+4. Return to the terminal and wait for the success message. Do not close the terminal before you see it.
 
-## 5. Sign in for the first time
+The code works for a few minutes only. To open the link yourself, add `--no-browser` to the command.
+
+The tool keeps your sign-in details in the secure store of your system: Windows Credential Manager, macOS Keychain, or Linux Secret Service.
+
+### Use your own Zoho client
+
+Most people do not need this. A Zoho client identifies the app that asks for access, and each release of `zspr` includes one. Use your own if your company requires it, or if you built `zspr` from source. Section 8 explains how to create the client file.
 
 **Windows**
 
@@ -144,36 +153,13 @@ zspr auth login --client-file "$HOME\Downloads\zspr-client.json"
 zspr auth login --client-file ~/Downloads/zspr-client.json
 ```
 
-1. The command shows a link and a code, then opens your browser. If the browser does not open, open the link yourself and enter the code.
-2. Sign in to your Zoho account. Make sure the code in the browser matches the code in the terminal.
-3. Read the requested permissions and accept them.
-4. Return to the terminal and wait for the success message. Do not close the terminal before you see it.
-
-The code works for a few minutes only. To open the link yourself, add `--no-browser` to the command.
-
-The tool keeps your sign-in details in the secure store of your system: Windows Credential Manager, macOS Keychain, or Linux Secret Service.
-
-### Delete the client file after you sign in
-
-**Windows**
-
-```powershell
-Remove-Item "$HOME\Downloads\zspr-client.json"
-```
-
-**macOS and Linux**
-
-```bash
-rm ~/Downloads/zspr-client.json
-```
-
-You do not need the file to sign in again. You need a new file only if the administrator changes the secret. Then run `zspr auth login --client-file` with the new file.
+The tool remembers this client, so delete the file after you sign in. You need a new file only if the client secret changes. To go back to the client in the release, run `zspr auth login --built-in-client`.
 
 ### If no secure store is available
 
 This can happen on some Linux computers. The best solution is to start a Secret Service provider and try again. The `--insecure-storage` option saves your sign-in details in a file in your user folder. The file is not encrypted. Use this option only if your administrator agrees, and add it each time you sign in.
 
-## 6. Daily use
+## 5. Daily use
 
 ### List your workspaces
 
@@ -189,7 +175,7 @@ If you see your workspaces, the tool is ready.
 zspr auth status
 ```
 
-This shows where your sign-in details come from, your scopes (permissions), and when the access token expires. If the details come from environment variables (see section 8), the scopes and expiry are unknown. The command does not show secrets or use the network, so it cannot tell you if Zoho has cancelled your sign-in. The tool renews the access token automatically, so you do not need to sign in every hour.
+This shows where your sign-in details come from, your scopes (permissions), and when the access token expires. If the details come from environment variables (see section 7), the scopes and expiry are unknown. The command does not show secrets or use the network, so it cannot tell you if Zoho has cancelled your sign-in. The tool renews the access token automatically, so you do not need to sign in every hour.
 
 ### Preview a request
 
@@ -213,7 +199,7 @@ This cancels your sign-in at Zoho and removes the tokens from your computer. It 
 
 If the message says that the tokens are still on your computer, run the command again.
 
-## 7. Solve problems
+## 6. Solve problems
 
 Each command ends with an exit code. To see it, run one of these immediately after the command:
 
@@ -226,10 +212,14 @@ Each command ends with an exit code. To see it, run one of these immediately aft
 | `1` | A connection, timeout, or local storage problem. | Read the message and check your connection. For `POST` or `DELETE`, look in Zoho Sprints before you try again. The request may have worked. |
 | `2` | The command or its settings are not correct. | Read the message. Add `--help` to the command to see its options, for example `zspr api --help`. Write each field as `key=value`. |
 | `3` | Zoho returned an error or a redirect. | Read the response. `403` can mean a missing permission. `7421` means too many requests: wait, then try again. |
-| `4` | You need to sign in, sign-in was refused, or it is no longer valid. | Run `zspr auth login`. If the client secret changed, add `--client-file` with the new file. |
+| `4` | You need to sign in, sign-in was refused, or it is no longer valid. | Run `zspr auth login`. If that does not help, follow the steps in the message. |
 | `130` | You cancelled with Ctrl+C. | For `POST` or `DELETE`, look in Zoho Sprints first. The request may have worked. Then run the command again when you are ready. |
 
 The tool does not send a failed request again. Zoho Sprints allows 30 requests per minute.
+
+### This version can no longer sign in
+
+The Zoho client in your version was replaced. Download the [latest version](https://github.com/AMI2080/zspr/releases/latest), install it again, and run `zspr auth login`. You can also use your own Zoho client.
 
 ### The computer cannot find `zspr`
 
@@ -269,7 +259,7 @@ zspr api zsapi/teams/ | Out-File teams.json -Encoding utf8
 
 The setting applies to the current window only. In PowerShell 5.1, do not use `>` if another program will read the file, because it saves UTF-16 text. `Out-File` adds a hidden marker (BOM) at the start of the file, and some programs do not accept it. PowerShell 7 does not add this marker.
 
-## 8. Automation
+## 7. Automation
 
 This section is for CI jobs and scripts that run without a person. In these jobs, set environment variables instead of signing in with a browser.
 
@@ -284,7 +274,9 @@ This section is for CI jobs and scripts that run without a person. In these jobs
 - An access token works for one hour.
 - Zoho allows 10 access token requests in 10 minutes. With the three variables, the tool does not keep the access token between commands. If a job sends many requests, get one access token and set it as `ZSPR_ACCESS_TOKEN`.
 
-## 9. For administrators
+## 8. For administrators
+
+The first three parts are for a company that uses its own Zoho client. If your team uses the client in the release, skip them.
 
 ### Create the client
 
@@ -299,8 +291,7 @@ This section is for CI jobs and scripts that run without a person. In these jobs
 
 5. Put the file in the company's password manager. Give access only to people who need it. Delete your local copy.
 
-Names in the Zoho console can be different. These steps have not been tested with `zspr` yet.
-
+Names in the Zoho console can be different. 
 ### Change the secret
 
 The whole team shares one secret, so a change affects everyone. Change it if it leaks, or when your company policy requires it.
@@ -316,3 +307,13 @@ Name one main administrator and one backup for the client.
 ### Sign-in limit
 
 Zoho allows 20 active refresh tokens for each user and client. After that, Zoho cancels the oldest one, and the user may need to sign in again on an older computer.
+
+### Publish a release
+
+Maintainers need a Zoho client for the releases. Use a separate client that is not used for anything else, because anyone can extract its secret from the downloaded files. The secret alone does not give access to an account, but someone could use it to pretend to be `zspr`.
+
+1. Create the client as described above. You do not need the file.
+2. In the GitHub repository, open **Settings**, **Secrets and variables**, **Actions**.
+3. Add `ZSPR_RELEASE_CLIENT_ID` and `ZSPR_RELEASE_CLIENT_SECRET`. The release stops if one is missing.
+
+To replace the client, publish a release with the new one first. Delete the old client later, when most people have updated. Until then, existing sign-ins continue to work. After that, older versions ask the user to download the latest one.

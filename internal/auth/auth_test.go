@@ -49,6 +49,7 @@ type fixture struct {
 	response  string
 	onRefresh func()
 	refreshes atomic.Int32
+	builtIn   credstore.Client
 	warnings  []string
 }
 
@@ -103,6 +104,8 @@ func (f *fixture) choose(t *testing.T) *Credentials {
 		StoreDir: func() (string, error) { return f.dir, nil },
 		Now:      func() time.Time { return testNow },
 		Warn:     func(message string) { f.warnings = append(f.warnings, message) },
+
+		BuiltInClient: f.builtIn,
 	}, true)
 	check(t, err)
 	return c
@@ -382,4 +385,51 @@ func TestDiscardToken(t *testing.T) {
 	// Signed out in the meantime.
 	check(t, credstore.Keyring().DeleteTokens())
 	check(t, c.DiscardToken(t.Context(), "hush-old"))
+}
+
+func TestRefreshWithRejectedClient(t *testing.T) {
+	current := credstore.Client{ID: "id", Secret: "hush-client", BuiltIn: true}
+	newer := credstore.Client{ID: "hush-new", Secret: "hush-new", BuiltIn: true}
+	own := credstore.Client{ID: "id", Secret: "hush-client"}
+	setUp := func(stored, builtIn credstore.Client) *fixture {
+		f := newFixture(t)
+		f.response = `{"error":"invalid_client"}`
+		f.builtIn = builtIn
+		check(t, credstore.Keyring().SaveClient(stored))
+		return f
+	}
+
+	_, err := setUp(current, current).choose(t).Token(t.Context())
+	expectUpdateMessage(t, err)
+	_, err = setUp(current, credstore.Client{}).choose(t).Token(t.Context())
+	expectUpdateMessage(t, err)
+
+	// Another download cannot help a user who has already updated.
+	_, err = setUp(current, newer).choose(t).Token(t.Context())
+	if err == nil || !strings.HasSuffix(err.Error(), "run zspr auth login") || strings.Contains(err.Error(), "releases") {
+		t.Errorf("after an update: error = %v", err)
+	}
+	_, err = setUp(own, newer).choose(t).Token(t.Context())
+	if err == nil || !strings.Contains(err.Error(), "administrator") || !strings.Contains(err.Error(), "--built-in-client") {
+		t.Errorf("own client: error = %v", err)
+	}
+
+	f := setUp(current, current)
+	f.useEnv()
+	_, err = f.choose(t).Token(t.Context())
+	if err == nil || !strings.Contains(err.Error(), "ZSPR_CLIENT_ID") || strings.Contains(err.Error(), "releases") {
+		t.Errorf("environment: error = %v", err)
+	}
+}
+
+// An update must not break a sign-in that Zoho still accepts.
+func TestRefreshKeepsClientOfOlderVersion(t *testing.T) {
+	f := newFixture(t) // Its server accepts only the stored client.
+	check(t, credstore.Keyring().SaveClient(credstore.Client{ID: "id", Secret: "hush-client", BuiltIn: true}))
+	f.builtIn = credstore.Client{ID: "hush-new", Secret: "hush-new", BuiltIn: true}
+	got, err := f.choose(t).Token(t.Context())
+	check(t, err)
+	if got != "new-access" {
+		t.Errorf("token = %q", got)
+	}
 }

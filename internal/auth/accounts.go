@@ -128,16 +128,37 @@ func (r reply) grant() (grant, error) {
 	return g, nil
 }
 
-// clientError returns an error if Zoho rejected the client ID or secret. fix
-// says what to do with the new client file.
-func (r reply) clientError(fix string) error {
+// clientError returns an error if Zoho rejected the ID or secret of zc. It names
+// only the fixes that work for the origin of zc.
+func (r reply) clientError(cfg Config, zc credstore.Client, source Source) error {
 	if r.errorName != "invalid_client" && r.errorName != "invalid_client_secret" {
 		return nil
 	}
-	return &SignInError{fmt.Sprintf("Zoho rejected the client (%s): get a current client file from your administrator, then %s", r.errorName, fix)}
+	const newFile = "Zoho rejected the client (%s): get a current client file from your administrator, then "
+	format := newFile + loginWithClientFile
+	switch {
+	case source == RefreshTokenEnv:
+		format = newFile + "replace ZSPR_CLIENT_ID and ZSPR_CLIENT_SECRET"
+	case zc.BuiltIn && cfg.hasBuiltInClient() && zc != cfg.BuiltInClient:
+		// The user has already changed versions, so only the sign-in is old.
+		format = "the stored sign-in belongs to another version of zspr, and Zoho no longer accepts it (%s): run zspr auth login"
+	case zc.BuiltIn:
+		format = "this version of zspr can no longer sign in to Zoho (%s).\n\n" +
+			"To fix this, download the latest version, then run zspr auth login:\n" +
+			"  " + latestRelease + "\n\n" +
+			"Or sign in with your own Zoho client:\n" +
+			"  zspr auth login --client-file <path>\n\n" +
+			"For scripts, see the environment variables in: zspr api --help"
+	case cfg.hasBuiltInClient():
+		format += ", or run zspr auth login --built-in-client"
+	}
+	return &SignInError{fmt.Sprintf(format, r.errorName)}
 }
 
-const loginWithClientFile = "run zspr auth login --client-file <path>"
+const (
+	loginWithClientFile = "run zspr auth login --client-file <path>"
+	latestRelease       = "https://github.com/AMI2080/zspr/releases/latest"
+)
 
 // errorName has no digits or punctuation, so it cannot match a Zoho token or
 // client secret that a server repeats.

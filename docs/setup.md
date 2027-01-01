@@ -11,6 +11,26 @@ You need:
 
 Copy the commands as they are. Replace example values, such as `123`, with your own.
 
+## Install on Windows with one command
+
+Open PowerShell and run:
+
+```powershell
+irm https://raw.githubusercontent.com/AMI2080/zspr/main/install.ps1 | iex
+```
+
+The command downloads the latest release, checks the file against `checksums.txt`, and installs `zspr` for your Windows account. If the check fails, it installs nothing. You do not need administrator rights. To update `zspr`, run the command again. You can [read the script](../install.ps1) first.
+
+Windows normally shows no SmartScreen warning this way, because the browser does not download the file. The file is still not digitally signed.
+
+To install another release, such as a test version, give its name:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/AMI2080/zspr/main/install.ps1))) -Version v0.1.0
+```
+
+Then continue with [step 4](#4-sign-in). If the command does not work, or you use macOS or Linux, start with step 1.
+
 ## 1. Download the tool
 
 Open the [releases page](https://github.com/AMI2080/zspr/releases). Download `checksums.txt` and the file for your computer to your `Downloads` folder.
@@ -75,20 +95,6 @@ If the check fails, do not run the file. Delete it and download it again. If it 
 4. Open a new PowerShell window. Use `zspr` only from there: a double-click only installs it.
 
 To update `zspr`, repeat these steps with the new version. To remove it, run `zspr auth logout`, then delete the folder `%LOCALAPPDATA%\Programs\zspr`.
-
-You can also install it with PowerShell:
-
-```powershell
-cd "$HOME\Downloads"
-$dir = "$env:LOCALAPPDATA\Programs\zspr"
-Expand-Archive zspr_v0.1.0_windows_amd64.zip -DestinationPath $dir -Force
-$path = [Environment]::GetEnvironmentVariable("Path", "User")
-if (($path -split ";") -notcontains $dir) {
-  [Environment]::SetEnvironmentVariable("Path", "$path;$dir", "User")
-}
-```
-
-Close PowerShell and open it again.
 
 ### macOS
 

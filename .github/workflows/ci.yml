@@ -109,6 +109,64 @@ jobs:
           path: dist/*_darwin_arm64.tar.gz
           if-no-files-found: error
           retention-days: 1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-archive
+          path: |
+            dist/*_windows_amd64.zip
+            dist/checksums.txt
+          if-no-files-found: error
+          retention-days: 1
+
+  windows-installer:
+    needs: packages
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-archive
+          path: files
+      # The same addresses as on the releases page.
+      - name: Start a local releases page
+        run: |
+          archive=$(basename files/zspr_*_windows_amd64.zip)
+          version=${archive#zspr_}
+          version=${version%_windows_amd64.zip}
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          mkdir -p site/latest/download "site/download/$version" site/download/v0.0.0
+          cp files/checksums.txt site/latest/download/
+          cp files/* "site/download/$version/"
+          # A release whose file does not match its checksum.
+          sed "s/$version/v0.0.0/" files/checksums.txt > site/download/v0.0.0/checksums.txt
+          echo changed > site/download/v0.0.0/zspr_v0.0.0_windows_amd64.zip
+          cp install.ps1 site/
+          python -m http.server 8098 --bind 127.0.0.1 --directory site > server.log 2>&1 &
+          curl -sS --retry 10 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8098
+      # Windows blocks scripts by default, so the installer must work without them.
+      - name: Install with Windows PowerShell, then install again
+        run: |
+          powershell -NoProfile -ExecutionPolicy Restricted -Command '
+            $ErrorActionPreference = "Stop"
+            $url = "http://127.0.0.1:8098"
+            $install = [scriptblock]::Create((irm "$url/install.ps1" -UseBasicParsing))
+            $key = Get-Item HKCU:\Environment
+            $before = $key.GetValue("Path", "", "DoNotExpandEnvironmentNames")
+            & $install -ReleasesUrl $url
+            & $install -ReleasesUrl $url
+            if ((zspr --version) -notmatch [regex]::Escape($env:VERSION)) { throw "wrong version" }
+            $after = (Get-Item HKCU:\Environment).GetValue("Path", "", "DoNotExpandEnvironmentNames")
+            if ($after -ne ($before.TrimEnd(";") + ";$env:LOCALAPPDATA\Programs\zspr").TrimStart(";")) { throw "PATH is $after" }'
+      - name: Reject a changed file with PowerShell 7
+        run: |
+          pwsh -NoProfile -Command '
+            $url = "http://127.0.0.1:8098"
+            $install = [scriptblock]::Create((irm "$url/install.ps1"))
+            & $install -ReleasesUrl $url
+            try { & $install -ReleasesUrl $url -Version v0.0.0; $failed = $false } catch { "$_"; $failed = "$_" -match "checksum of the download is wrong" }
+            if (-not $failed) { exit 1 }
+            if ((zspr --version) -notmatch [regex]::Escape($env:VERSION)) { exit 1 }'
 
   macos-installer:
     needs: packages

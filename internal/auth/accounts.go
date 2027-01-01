@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/AMI2080/zspr/internal/client"
+	"github.com/AMI2080/zspr/internal/credstore"
 	"github.com/AMI2080/zspr/internal/request"
 )
 
@@ -56,12 +57,20 @@ type reply struct {
 // parameters. A body keeps them out of URLs; the live verification must still
 // confirm that Zoho accepts it.
 func (a accounts) post(ctx context.Context, path string, form url.Values) (reply, error) {
+	return a.postAs(ctx, nil, path, form)
+}
+
+// postAs is post with the client in the Authorization header, unless it is nil.
+func (a accounts) postAs(ctx context.Context, zc *credstore.Client, path string, form url.Values) (reply, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.base.JoinPath(path).String(), strings.NewReader(form.Encode()))
 	if err != nil {
 		return reply{}, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("User-Agent", a.userAgent)
+	if zc != nil {
+		req.SetBasicAuth(zc.ID, zc.Secret)
+	}
 	resp, err := a.http.Send(req)
 	if err != nil {
 		return reply{}, err

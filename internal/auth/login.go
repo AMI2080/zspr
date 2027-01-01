@@ -115,7 +115,9 @@ func (l *Login) Run(ctx context.Context) (location string, err error) {
 		// Fail now, not after the user has approved the sign-in.
 		return "", err
 	}
-	l.warnAboutEnvironment()
+	if names := credentialVariables(l.cfg); len(names) > 0 {
+		l.cfg.Warn("zspr api will not use this sign-in while these variables are set: " + strings.Join(names, ", "))
+	}
 
 	zohoClient, err := l.findClient(dir)
 	if err != nil {
@@ -150,18 +152,6 @@ func (l *Login) Run(ctx context.Context) (location string, err error) {
 		}
 	}
 	return target.String(), nil
-}
-
-func (l *Login) warnAboutEnvironment() {
-	var set []string
-	for _, name := range []string{"ZSPR_ACCESS_TOKEN", "ZSPR_CLIENT_ID", "ZSPR_CLIENT_SECRET", "ZSPR_REFRESH_TOKEN"} {
-		if strings.TrimSpace(l.cfg.Getenv(name)) != "" {
-			set = append(set, name)
-		}
-	}
-	if len(set) > 0 {
-		l.cfg.Warn(fmt.Sprintf("zspr api will not use this sign-in while these variables are set: %s", strings.Join(set, ", ")))
-	}
 }
 
 // findClient returns the client from the file or, without one, from the store

@@ -70,6 +70,9 @@ func Choose(cfg Config, trustedAPI bool) (*Credentials, error) {
 	c := &Credentials{cfg: cfg, lockTimeout: defaultLockTimeout}
 
 	if c.accessToken = getenv("ZSPR_ACCESS_TOKEN"); c.accessToken != "" {
+		if err := request.CheckToken(c.accessToken); err != nil {
+			return nil, fmt.Errorf("ZSPR_ACCESS_TOKEN: %w", err)
+		}
 		c.Source = AccessTokenEnv
 		return c, nil
 	}
@@ -102,6 +105,18 @@ func Choose(cfg Config, trustedAPI bool) (*Credentials, error) {
 			strings.Join(missing, " and "))
 	}
 	return c, nil
+}
+
+// credentialVariables lists the variables that are set and that Choose would use
+// before the stored sign-in.
+func credentialVariables(cfg Config) []string {
+	var set []string
+	for _, name := range []string{"ZSPR_ACCESS_TOKEN", "ZSPR_CLIENT_ID", "ZSPR_CLIENT_SECRET", "ZSPR_REFRESH_TOKEN"} {
+		if strings.TrimSpace(cfg.Getenv(name)) != "" {
+			set = append(set, name)
+		}
+	}
+	return set
 }
 
 // Token returns an access token, refreshing it if needed.

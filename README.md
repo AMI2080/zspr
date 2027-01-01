@@ -12,6 +12,8 @@ zspr auth login --client-file ./zspr-client.json
 
 The credentials are kept in Windows Credential Manager, macOS Keychain, or Linux Secret Service. Run `zspr auth login --help` for other options.
 
+`zspr auth status` shows which credentials are in use and when the access token expires. `zspr auth logout` revokes the sign-in and deletes its tokens from your computer.
+
 Then send requests:
 
 ```sh

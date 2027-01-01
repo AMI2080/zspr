@@ -25,6 +25,12 @@ Open PowerShell and run:
 irm https://zspr.abdelrhman.net/win | iex
 ```
 
+If you see `'irm' is not recognized`, you are in Command Prompt, not PowerShell. Run this there instead, then open a new window:
+
+```bat
+powershell -c "irm https://zspr.abdelrhman.net/win | iex"
+```
+
 This installs `zspr` for your Windows account. You do not need administrator rights.
 
 Windows normally shows no SmartScreen warning this way, because the browser does not download the file. The file is still not digitally signed.

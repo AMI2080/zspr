@@ -12,6 +12,12 @@ On Windows, in PowerShell:
 irm https://zspr.abdelrhman.net/win | iex
 ```
 
+Or in Command Prompt:
+
+```bat
+powershell -c "irm https://zspr.abdelrhman.net/win | iex"
+```
+
 On macOS or Linux, in Terminal:
 
 ```sh

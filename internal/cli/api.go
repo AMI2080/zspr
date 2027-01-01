@@ -47,7 +47,9 @@ func newAPICommand(s settings) *cobra.Command {
 			"  1. ZSPR_ACCESS_TOKEN\n" +
 			"  2. ZSPR_CLIENT_ID, ZSPR_CLIENT_SECRET, and ZSPR_REFRESH_TOKEN together\n" +
 			"  3. the sign-in stored by zspr auth login\n" +
-			"With a custom ZSPR_BASE_URL, only ZSPR_ACCESS_TOKEN is used.",
+			"With a custom ZSPR_BASE_URL, only ZSPR_ACCESS_TOKEN is used.\n\n" +
+			"The request goes to the data center of the stored sign-in. For the variables above,\n" +
+			"set ZSPR_DATA_CENTER to us, eu, in, au, jp, ca, sa, uk, ae, or sg. The default is sa.",
 		Example: apiExamples,
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -84,20 +86,35 @@ func newAPICommand(s settings) *cobra.Command {
 }
 
 // prepare builds the request and chooses its credentials, without using the
-// credential store or the network. Its errors are usage or configuration errors.
+// network. It reads the credential store only for the data center of the stored
+// sign-in. Its errors are usage or configuration errors.
 func prepare(cmd *cobra.Command, s settings, spec request.Spec) (*request.Request, *auth.Credentials, error) {
 	spec.UserAgent = s.userAgent()
 	spec.BaseURL = s.getenv("ZSPR_BASE_URL")
-	if spec.BaseURL == "" {
-		spec.BaseURL = s.trustedAPIURL
+	chosenURL := spec.BaseURL != ""
+	if !chosenURL {
+		dc, err := s.dataCenters.Find("") // Replaced below if it is another one.
+		if err != nil {
+			return nil, nil, err
+		}
+		spec.BaseURL = dc.API
 	}
 	req, err := request.Build(spec)
 	if err != nil {
 		return nil, nil, err
 	}
-	creds, err := auth.Choose(s.authConfig(cmd), req.Origin() == s.trustedAPIURL)
+	creds, err := auth.Choose(s.authConfig(cmd), s.dataCenters.HasAPI(req.Origin()))
 	if err != nil {
 		return nil, nil, err
+	}
+	if !chosenURL {
+		// A problem with the stored sign-in is reported when its token is needed,
+		// so a preview works without one.
+		if dc, err := creds.DataCenter(); err == nil {
+			if err := req.SetOrigin(dc.API); err != nil {
+				return nil, nil, err
+			}
+		}
 	}
 	if creds.Source == auth.AccessTokenEnv {
 		// Report a bad token as a configuration error, also in a preview.

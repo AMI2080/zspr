@@ -13,16 +13,16 @@ import (
 )
 
 // Logout ends the stored sign-in.
-type Logout struct {
-	cfg      Config
-	accounts accounts
-}
+type Logout struct{ cfg Config }
 
 // NewLogout validates the configuration without using the credential store or
 // the network. Its errors are configuration errors.
 func NewLogout(cfg Config) (*Logout, error) {
-	a, err := newAccounts(cfg)
-	return &Logout{cfg: cfg, accounts: a}, err
+	dc, err := cfg.DataCenters.Find("")
+	if err == nil {
+		_, err = newAccounts(cfg, dc)
+	}
+	return &Logout{cfg}, err
 }
 
 // Run revokes the refresh token and deletes the stored tokens. It keeps the
@@ -56,8 +56,13 @@ func (l *Logout) Run(ctx context.Context) (signedOut bool, err error) {
 	}
 	// Unreadable tokens cannot be revoked, but they can still be deleted.
 	revokeErr := err
+	signInAt := "your Zoho accounts page"
 	if revokeErr == nil {
-		revokeErr = l.revoke(ctx, store, tokens.RefreshToken)
+		var dc DataCenter
+		if dc, revokeErr = l.cfg.storedDataCenter(tokens.DataCenter); revokeErr == nil {
+			signInAt = dc.Accounts
+			revokeErr = l.revoke(ctx, dc, store, tokens.RefreshToken)
+		}
 		if revokeErr != nil && ctx.Err() != nil {
 			revokeErr = ctx.Err()
 		}
@@ -65,7 +70,7 @@ func (l *Logout) Run(ctx context.Context) (signedOut bool, err error) {
 
 	deleteErr := store.DeleteTokens()
 	if revokeErr != nil {
-		l.cfg.Warn("this sign-in may still be active at Zoho: to end it, sign in at " + l.accounts.base.String() +
+		l.cfg.Warn("this sign-in may still be active at Zoho: to end it, sign in at " + signInAt +
 			", open Sessions, then Connected Apps, and revoke the access of this app")
 	}
 	if deleteErr != nil {
@@ -78,12 +83,16 @@ func (l *Logout) Run(ctx context.Context) (signedOut bool, err error) {
 }
 
 // revoke follows https://www.zoho.com/developer/oauth/revoke-oauth-token.html.
-func (l *Logout) revoke(ctx context.Context, store *credstore.Store, refreshToken string) error {
+func (l *Logout) revoke(ctx context.Context, dc DataCenter, store *credstore.Store, refreshToken string) error {
 	zohoClient, err := store.Client()
 	if err != nil {
 		return err
 	}
-	r, err := l.accounts.postAs(ctx, &zohoClient, "/oauth/v2/revoke/token", url.Values{
+	server, err := newAccounts(l.cfg, dc)
+	if err != nil {
+		return err
+	}
+	r, err := server.postAs(ctx, &zohoClient, "/oauth/v2/revoke/token", url.Values{
 		"token":      {refreshToken},
 		"token_type": {"refresh_token"},
 	})

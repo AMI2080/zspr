@@ -53,10 +53,14 @@ type LoginOptions struct {
 
 // Login signs the user in with Zoho's device flow.
 type Login struct {
-	cfg      Config
-	opts     LoginOptions
-	accounts accounts
-	client   *credstore.Client // Chosen by an option. Otherwise nil.
+	cfg    Config
+	opts   LoginOptions
+	client *credstore.Client // Chosen by an option. Otherwise nil.
+
+	// The sign-in starts in the data center of the client, and moves to the one
+	// of the account.
+	dataCenter DataCenter
+	accounts   accounts
 }
 
 // NewLogin validates the options without using the credential store or the
@@ -73,7 +77,7 @@ func NewLogin(cfg Config, opts LoginOptions) (*Login, error) {
 	}
 	var err error
 	if opts.ClientFile != nil {
-		if l.client, err = readClientFile(*opts.ClientFile); err != nil {
+		if l.client, err = readClientFile(cfg, *opts.ClientFile); err != nil {
 			return nil, err
 		}
 	}
@@ -83,19 +87,27 @@ func NewLogin(cfg Config, opts LoginOptions) (*Login, error) {
 		}
 		l.client = &cfg.BuiltInClient
 	}
-	l.accounts, err = newAccounts(cfg)
-	return l, err
+	return l, l.useDataCenter("")
+}
+
+// useDataCenter sends the next requests to the data center with this code.
+func (l *Login) useDataCenter(code string) (err error) {
+	if l.dataCenter, err = l.cfg.DataCenters.Find(code); err == nil {
+		l.accounts, err = newAccounts(l.cfg, l.dataCenter)
+	}
+	return err
 }
 
 // readClientFile never includes the contents in an error.
-func readClientFile(path string) (*credstore.Client, error) {
+func readClientFile(cfg Config, path string) (*credstore.Client, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read client file: %w", err)
 	}
 	var file struct {
-		ID     string `json:"client_id"`
-		Secret string `json:"client_secret"`
+		ID         string `json:"client_id"`
+		Secret     string `json:"client_secret"`
+		DataCenter string `json:"data_center"` // Optional.
 	}
 	// Windows editors can add a byte order mark.
 	data = bytes.TrimPrefix(data, []byte("\uFEFF"))
@@ -105,7 +117,10 @@ func readClientFile(path string) (*credstore.Client, error) {
 	if request.CheckToken(file.ID) != nil || request.CheckToken(file.Secret) != nil {
 		return nil, fmt.Errorf("invalid client file %q: client_id and client_secret must both be set, without spaces", path)
 	}
-	return &credstore.Client{ID: file.ID, Secret: file.Secret}, nil
+	if _, err := cfg.DataCenters.Find(file.DataCenter); err != nil {
+		return nil, fmt.Errorf("invalid client file %q: data_center: %w", path, err)
+	}
+	return &credstore.Client{ID: file.ID, Secret: file.Secret, DataCenter: file.DataCenter}, nil
 }
 
 // Run signs in and returns a description of where the credentials are stored.
@@ -129,6 +144,9 @@ func (l *Login) Run(ctx context.Context) (location string, err error) {
 	zohoClient, err := l.findClient(dir)
 	if err != nil {
 		return "", err
+	}
+	if err := l.useDataCenter(zohoClient.DataCenter); err != nil {
+		return "", &SignInError{"this version of zspr does not know the data center of the stored client: update zspr, or " + loginWithClientFile}
 	}
 	d, err := l.start(ctx, zohoClient)
 	if err != nil {
@@ -310,6 +328,7 @@ func (l *Login) poll(ctx context.Context, zc credstore.Client, d device) (credst
 	}
 	interval := d.interval
 	var temporary error // The last poll's failure, if it was temporary.
+	moved := false      // Whether the account is in another data center than the client.
 	for {
 		if err := l.opts.Sleep(ctx, min(interval, d.expiry.Sub(l.cfg.Now()))); err != nil {
 			return credstore.Tokens{}, err
@@ -336,6 +355,9 @@ func (l *Login) poll(ctx context.Context, zc credstore.Client, d device) (credst
 			continue
 		}
 		if err := r.clientError(l.cfg, zc, StoredSignIn); err != nil {
+			if moved {
+				err = notEnabledIn(l.dataCenter, zc, r.errorName)
+			}
 			return credstore.Tokens{}, err
 		}
 		switch r.errorName {
@@ -349,7 +371,15 @@ func (l *Login) poll(ctx context.Context, zc credstore.Client, d device) (credst
 		case "expired":
 			return credstore.Tokens{}, errCodeExpired
 		case "other_dc":
-			return credstore.Tokens{}, &SignInError{"this account belongs to another Zoho data center: this release supports Saudi Arabia accounts only"}
+			// The user has approved, and the same code now works only there.
+			if moved || r.location == "" {
+				return credstore.Tokens{}, &SignInError{"the sign-in failed: Zoho did not say which data center this account belongs to"}
+			}
+			if l.useDataCenter(r.location) != nil {
+				return credstore.Tokens{}, &SignInError{fmt.Sprintf("zspr does not support the Zoho data center of this account (%s)", printableName(r.location))}
+			}
+			moved = true
+			continue
 		}
 		if r.status >= 500 {
 			temporary = r.decode(nil)
@@ -360,6 +390,16 @@ func (l *Login) poll(ctx context.Context, zc credstore.Client, d device) (credst
 		}
 		return l.tokens(r)
 	}
+}
+
+// notEnabledIn explains why the data center of the account does not know a client
+// that worked in its own data center.
+func notEnabledIn(dc DataCenter, zc credstore.Client, errorName string) error {
+	fix := "enable it there in the Zoho API console, with the same credentials for all data centers"
+	if zc.BuiltIn {
+		fix = "report this at https://github.com/AMI2080/zspr/issues, or sign in with your own Zoho client: zspr auth login --client-file <path>"
+	}
+	return &SignInError{fmt.Sprintf("this Zoho client does not work for accounts in the %s data center (%s): %s", dc.Name, errorName, fix)}
 }
 
 var errCodeExpired = &SignInError{"the code expired before the sign-in was approved: run zspr auth login again"}
@@ -382,6 +422,7 @@ func (l *Login) tokens(r reply) (credstore.Tokens, error) {
 		AccessToken:  g.AccessToken,
 		Expiry:       l.cfg.Now().Add(time.Duration(g.ExpiresIn) * time.Second),
 		Scopes:       scopes,
+		DataCenter:   l.dataCenter.Code,
 	}, nil
 }
 

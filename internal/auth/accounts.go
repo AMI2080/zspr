@@ -15,9 +15,7 @@ import (
 	"github.com/AMI2080/zspr/internal/request"
 )
 
-const defaultAccountsURL = "https://accounts.zoho.sa"
-
-// accounts is Zoho's sign-in server. Errors never contain a response body,
+// accounts is the sign-in server of one data center. Errors never contain a response body,
 // which could repeat secrets.
 type accounts struct {
 	base      *url.URL
@@ -25,14 +23,15 @@ type accounts struct {
 	userAgent string
 }
 
-// newAccounts reads the override from the environment. It accepts only loopback
-// addresses, because the server receives the client secret and refresh token.
-func newAccounts(cfg Config) (accounts, error) {
+// newAccounts returns the sign-in server of dc. An override from the environment
+// replaces the server of every data center. It can only be a loopback address,
+// because the server receives the client secret and refresh token.
+func newAccounts(cfg Config, dc DataCenter) (accounts, error) {
 	a := accounts{http: cfg.HTTP, userAgent: cfg.UserAgent}
 	override := strings.TrimSpace(cfg.Getenv("ZSPR_ACCOUNTS_URL"))
 	var err error
 	if override == "" {
-		a.base, err = request.ParseBaseURL(defaultAccountsURL)
+		a.base, err = request.ParseBaseURL(dc.Accounts)
 		return a, err
 	}
 	if a.base, err = request.ParseBaseURL(override); err != nil {
@@ -51,6 +50,7 @@ type reply struct {
 	body        []byte
 	errorName   string
 	description string
+	location    string // The user's data center, with the error other_dc.
 }
 
 // post sends form in the request body. Zoho documents these values as query
@@ -80,9 +80,10 @@ func (a accounts) postAs(ctx context.Context, zc *credstore.Client, path string,
 	var named struct {
 		Error       string `json:"error"`
 		Description string `json:"error_description"`
+		Location    string `json:"user_location"`
 	}
 	if json.Unmarshal(resp.Body, &named) == nil {
-		r.errorName, r.description = named.Error, named.Description
+		r.errorName, r.description, r.location = named.Error, named.Description, named.Location
 	}
 	return r, nil
 }

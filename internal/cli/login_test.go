@@ -57,7 +57,7 @@ func TestLoginThenAPI(t *testing.T) {
 		fmt.Fprint(w, r.Header.Get("Authorization"))
 	}))
 	defer api.Close()
-	s.trustedAPIURL = api.URL
+	s.dataCenters = onlyAPI(api.URL)
 
 	code, stdout, stderr := runWith(t.Context(), s, "auth", "login", "--client-file", clientFile)
 	if code != exitOK || stdout != "" || !strings.HasSuffix(opened, "/device?code=ABCD") {

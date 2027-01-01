@@ -1,0 +1,156 @@
+package cli
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/AMI2080/zspr/internal/auth"
+	"github.com/AMI2080/zspr/internal/credstore"
+)
+
+// regions are the fake servers of two data centers. Accounts are in "eu", and
+// each server records its requests.
+type regions struct {
+	settings settings
+	env      map[string]string
+	requests []string
+}
+
+func newRegions(t *testing.T) (r *regions, clientFile string) {
+	t.Helper()
+	r = &regions{env: map[string]string{}}
+	serve := func(name string, answers map[string]string) string {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			r.requests = append(r.requests, name+" "+req.URL.Path)
+			answer, ok := answers[req.URL.Path]
+			if !ok {
+				t.Errorf("%s received %s", name, req.URL.Path)
+			}
+			fmt.Fprint(w, strings.ReplaceAll(answer, "HOST", "http://"+req.Host))
+		}))
+		t.Cleanup(server.Close)
+		return server.URL
+	}
+	const start = `{"device_code":"secret-device","user_code":"ABCD","verification_url":"HOST/device"}`
+	r.settings, clientFile = loginSettings(t, "")
+	r.settings.getenv = func(name string) string { return r.env[name] }
+	r.settings.sleep = func(context.Context, time.Duration) error { return nil }
+	r.settings.openBrowser = func(string) error { return nil }
+	r.settings.dataCenters = auth.DataCenters{
+		{Code: "sa", Name: "Saudi Arabia", API: serve("sa-api", map[string]string{"/x": "sa"}), Accounts: serve("sa", map[string]string{
+			"/oauth/v3/device/code":  start,
+			"/oauth/v3/device/token": `{"error":"other_dc","user_location":"eu"}`,
+		})},
+		{Code: "eu", Name: "Europe", API: serve("eu-api", map[string]string{"/x": "eu", "/zsapi/teams/": "{}"}), Accounts: serve("eu", map[string]string{
+			"/oauth/v3/device/code":  start,
+			"/oauth/v3/device/token": `{"access_token":"secret-access","refresh_token":"secret-refresh","expires_in":3600}`,
+			"/oauth/v2/token":        `{"access_token":"secret-new","expires_in":3600}`,
+			"/oauth/v2/revoke/token": `{"status":"success"}`,
+		})},
+	}
+	return r, clientFile
+}
+
+// run requires success and exactly these requests, and returns stdout.
+func (r *regions) run(t *testing.T, want []string, args ...string) string {
+	t.Helper()
+	r.requests = nil
+	code, stdout, stderr := runWith(t.Context(), r.settings, args...)
+	if code != exitOK {
+		t.Errorf("%v: exit code = %d, stderr = %q", args, code, stderr)
+	}
+	if !reflect.DeepEqual(r.requests, want) {
+		t.Errorf("%v: requests = %q, want %q", args, r.requests, want)
+	}
+	return stdout
+}
+
+func TestAccountInOtherDataCenter(t *testing.T) {
+	r, clientFile := newRegions(t)
+	r.run(t, []string{"sa /oauth/v3/device/code", "sa /oauth/v3/device/token", "eu /oauth/v3/device/token"},
+		"auth", "login", "--client-file", clientFile)
+	if got := r.run(t, []string{"eu-api /x"}, "api", "x"); got != "eu" {
+		t.Errorf("stdout = %q", got)
+	}
+	checkOutput(t, "stdout", r.run(t, nil, "api", "x", "--dry-run"), r.settings.dataCenters[1].API+"/x")
+	checkOutput(t, "stdout", r.run(t, []string{"eu-api /zsapi/teams/"}, "auth", "status"), "Data center:   Europe (eu)\n")
+
+	r.settings.now = func() time.Time { return time.Now().Add(2 * time.Hour) }
+	r.run(t, []string{"eu /oauth/v2/token", "eu-api /x"}, "api", "x")
+	if tokens, err := credstore.Keyring().Tokens(); err != nil || tokens.DataCenter != "eu" {
+		t.Errorf("data center after the refresh = %q, %v", tokens.DataCenter, err)
+	}
+
+	r.run(t, []string{"eu /oauth/v2/revoke/token"}, "auth", "logout")
+	// The next sign-in starts where the client is registered, not where the account is.
+	r.run(t, []string{"sa /oauth/v3/device/code", "sa /oauth/v3/device/token", "eu /oauth/v3/device/token"}, "auth", "login")
+}
+
+func TestClientInOtherDataCenter(t *testing.T) {
+	r, clientFile := newRegions(t)
+	write := func(dataCenter string) {
+		content := fmt.Sprintf(`{"client_id":"id","client_secret":"secret-client","data_center":%q}`, dataCenter)
+		if err := os.WriteFile(clientFile, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("eu")
+	want := []string{"eu /oauth/v3/device/code", "eu /oauth/v3/device/token"}
+	r.run(t, want, "auth", "login", "--client-file", clientFile)
+	r.run(t, want, "auth", "login") // It is remembered.
+
+	write("mars")
+	code, _, stderr := runWith(t.Context(), r.settings, "auth", "login", "--client-file", clientFile)
+	if code != exitUsage {
+		t.Errorf("exit code = %d, want %d", code, exitUsage)
+	}
+	checkOutput(t, "stderr", stderr, "data_center: unknown data center: use one of sa, eu")
+}
+
+func TestDataCenterVariable(t *testing.T) {
+	r, _ := newRegions(t)
+	r.env["ZSPR_ACCESS_TOKEN"] = "secret-access"
+	r.run(t, []string{"sa-api /x"}, "api", "x")
+	r.env["ZSPR_DATA_CENTER"] = "eu"
+	r.run(t, []string{"eu-api /x"}, "api", "x")
+
+	r.env = map[string]string{"ZSPR_DATA_CENTER": "eu", "ZSPR_CLIENT_ID": "id", "ZSPR_CLIENT_SECRET": "secret-client", "ZSPR_REFRESH_TOKEN": "secret-refresh"}
+	r.run(t, []string{"eu /oauth/v2/token", "eu-api /x"}, "api", "x")
+
+	r.env["ZSPR_DATA_CENTER"] = "mars"
+	code, _, stderr := runWith(t.Context(), r.settings, "api", "x")
+	if code != exitUsage {
+		t.Errorf("exit code = %d, want %d", code, exitUsage)
+	}
+	checkOutput(t, "stderr", stderr, "ZSPR_DATA_CENTER: unknown data center")
+}
+
+func TestStoredDataCenter(t *testing.T) {
+	r, _ := newRegions(t)
+	save := func(code string) {
+		err := credstore.Keyring().SaveTokens(credstore.Tokens{
+			RefreshToken: "secret-refresh", AccessToken: "secret-access", Expiry: time.Now().Add(time.Hour), DataCenter: code,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	save("")                         // From before zspr supported other data centers.
+	r.env["ZSPR_DATA_CENTER"] = "eu" // Only for the variables.
+	r.run(t, []string{"sa-api /x"}, "api", "x")
+
+	save("mars")
+	r.requests = nil
+	code, _, stderr := runWith(t.Context(), r.settings, "api", "x")
+	if code != exitAuth || len(r.requests) != 0 {
+		t.Errorf("exit code = %d, requests = %q", code, r.requests)
+	}
+	checkOutput(t, "stderr", stderr, "does not know the data center")
+}

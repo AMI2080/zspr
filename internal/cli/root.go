@@ -36,33 +36,31 @@ type exitError struct {
 func (e *exitError) Error() string { return e.err.Error() }
 func (e *exitError) Unwrap() error { return e.err }
 
-// trustedAPIURL is the only API that receives stored or refreshed tokens.
-const trustedAPIURL = "https://sprintsapi.zoho.sa"
-
 // settings holds what commands need from outside, so tests can replace it. The
-// trusted API must not become configurable for users, because an environment
+// data centers must not become configurable for users, because an environment
 // variable could then redirect stored tokens.
 type settings struct {
-	build         Build
-	getenv        func(string) string
-	http          *client.Client
-	trustedAPIURL string
-	storeDir      func() (string, error)
-	now           func() time.Time
-	openBrowser   func(url string) error
-	sleep         func(context.Context, time.Duration) error
+	build       Build
+	getenv      func(string) string
+	http        *client.Client
+	dataCenters auth.DataCenters
+	storeDir    func() (string, error)
+	now         func() time.Time
+	openBrowser func(url string) error
+	sleep       func(context.Context, time.Duration) error
 }
 
 func (s settings) userAgent() string { return "zspr/" + s.build.Version }
 
 func (s settings) authConfig(cmd *cobra.Command) auth.Config {
 	return auth.Config{
-		Getenv:    s.getenv,
-		HTTP:      s.http,
-		UserAgent: s.userAgent(),
-		StoreDir:  s.storeDir,
-		Now:       s.now,
-		Warn:      func(message string) { fmt.Fprintln(cmd.ErrOrStderr(), "Warning:", message) },
+		Getenv:      s.getenv,
+		HTTP:        s.http,
+		UserAgent:   s.userAgent(),
+		DataCenters: s.dataCenters,
+		StoreDir:    s.storeDir,
+		Now:         s.now,
+		Warn:        func(message string) { fmt.Fprintln(cmd.ErrOrStderr(), "Warning:", message) },
 
 		BuiltInClient: s.build.client(),
 	}
@@ -87,14 +85,14 @@ func (b Build) client() credstore.Client {
 // stops a request in progress. Environment variables are read through getenv.
 func Execute(ctx context.Context, build Build, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
 	return execute(ctx, settings{
-		build:         build,
-		getenv:        getenv,
-		http:          client.New(client.DefaultTimeout),
-		trustedAPIURL: trustedAPIURL,
-		storeDir:      credstore.DefaultDir,
-		now:           time.Now,
-		openBrowser:   openBrowser,
-		sleep:         sleep,
+		build:       build,
+		getenv:      getenv,
+		http:        client.New(client.DefaultTimeout),
+		dataCenters: auth.ZohoDataCenters,
+		storeDir:    credstore.DefaultDir,
+		now:         time.Now,
+		openBrowser: openBrowser,
+		sleep:       sleep,
 	}, args, stdout, stderr)
 }
 

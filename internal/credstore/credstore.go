@@ -29,6 +29,10 @@ type Client struct {
 	ID      string `json:"id"`
 	Secret  string `json:"secret"`
 	BuiltIn bool   `json:"built_in,omitempty"` // It came with a zspr release, not from the user.
+
+	// DataCenter is the code of the one where the client is registered. Empty
+	// means the default one.
+	DataCenter string `json:"data_center,omitempty"`
 }
 
 // Tokens is the result of a sign-in. AccessToken may be empty.
@@ -37,6 +41,10 @@ type Tokens struct {
 	AccessToken  string    `json:"access_token"`
 	Expiry       time.Time `json:"expiry"` // When AccessToken expires.
 	Scopes       []string  `json:"scopes"`
+
+	// DataCenter is the code of the one that the account belongs to. Empty means
+	// the default one, as in sign-ins from before zspr supported others.
+	DataCenter string `json:"data_center,omitempty"`
 }
 
 // Format hides the secrets. Unlike String and GoString, it covers every verb.

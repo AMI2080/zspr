@@ -41,6 +41,12 @@ To install another release, such as a test version, give its name:
 & ([scriptblock]::Create((irm https://zspr.abdelrhman.net/win))) -Version v0.1.0
 ```
 
+Or in Command Prompt:
+
+```bat
+powershell -c "& ([scriptblock]::Create((irm https://zspr.abdelrhman.net/win))) -Version v0.1.0"
+```
+
 ### With Terminal on macOS or Linux
 
 Open Terminal and run:

@@ -40,12 +40,13 @@ func (e *SignInError) Error() string { return e.message }
 
 // Config holds what this package needs from outside.
 type Config struct {
-	Getenv    func(string) string
-	HTTP      *client.Client
-	UserAgent string
-	StoreDir  func() (string, error) // Called only when the store is needed.
-	Now       func() time.Time
-	Warn      func(message string)
+	Getenv      func(string) string
+	HTTP        *client.Client
+	UserAgent   string
+	DataCenters DataCenters
+	StoreDir    func() (string, error) // Called only when the store is needed.
+	Now         func() time.Time
+	Warn        func(message string)
 
 	// BuiltInClient is the client that came with this build. It is empty in
 	// builds from source. Anyone can extract it, so it is not a secret.
@@ -59,7 +60,7 @@ type Credentials struct {
 	Source Source
 
 	cfg          Config
-	accounts     accounts
+	dataCenter   DataCenter // For the two sources from the environment.
 	lockTimeout  time.Duration
 	accessToken  string           // For AccessTokenEnv.
 	client       credstore.Client // For RefreshTokenEnv, as is refreshToken.
@@ -69,11 +70,15 @@ type Credentials struct {
 // Choose picks the source by priority, without reading the credential store or
 // using the network. Its errors are configuration errors.
 //
-// trustedAPI says whether the request goes to Zoho's own API. Other hosts only
+// trustedAPI says whether the request goes to an API in cfg.DataCenters. Other hosts only
 // get a token that the user set explicitly.
 func Choose(cfg Config, trustedAPI bool) (*Credentials, error) {
 	getenv := func(name string) string { return strings.TrimSpace(cfg.Getenv(name)) }
 	c := &Credentials{cfg: cfg, lockTimeout: defaultLockTimeout}
+	var err error
+	if c.dataCenter, err = cfg.DataCenters.Find(getenv("ZSPR_DATA_CENTER")); err != nil {
+		return nil, fmt.Errorf("ZSPR_DATA_CENTER: %w", err)
+	}
 
 	if c.accessToken = getenv("ZSPR_ACCESS_TOKEN"); c.accessToken != "" {
 		if err := request.CheckToken(c.accessToken); err != nil {
@@ -86,8 +91,7 @@ func Choose(cfg Config, trustedAPI bool) (*Credentials, error) {
 		return c, nil
 	}
 
-	var err error
-	if c.accounts, err = newAccounts(cfg); err != nil {
+	if _, err := newAccounts(cfg, c.dataCenter); err != nil {
 		return nil, err
 	}
 
@@ -113,6 +117,16 @@ func Choose(cfg Config, trustedAPI bool) (*Credentials, error) {
 	return c, nil
 }
 
+// DataCenter returns the one that the credentials belong to. Only for the stored
+// sign-in, it reads the credential store.
+func (c *Credentials) DataCenter() (DataCenter, error) {
+	if c.Source != StoredSignIn {
+		return c.dataCenter, nil
+	}
+	status, err := c.StoredStatus()
+	return status.DataCenter, err
+}
+
 // credentialVariables lists the variables that are set and that Choose would use
 // before the stored sign-in.
 func credentialVariables(cfg Config) []string {
@@ -131,7 +145,7 @@ func (c *Credentials) Token(ctx context.Context) (string, error) {
 	case AccessTokenEnv:
 		return c.accessToken, nil
 	case RefreshTokenEnv:
-		g, err := c.refresh(ctx, c.client, c.refreshToken)
+		g, err := c.refresh(ctx, c.dataCenter, c.client, c.refreshToken)
 		return g.AccessToken, err
 	case StoredSignIn:
 		return c.storedToken(ctx)
@@ -148,6 +162,9 @@ func (c *Credentials) storedToken(ctx context.Context) (string, error) {
 	_, tokens, err := openTokens(dir)
 	if err != nil {
 		return "", signInIfMissing(err)
+	}
+	if _, err := c.cfg.storedDataCenter(tokens.DataCenter); err != nil {
+		return "", err
 	}
 	if c.fresh(tokens) {
 		return tokens.AccessToken, nil
@@ -172,8 +189,13 @@ func (c *Credentials) storedToken(ctx context.Context) (string, error) {
 		return "", signInIfMissing(err)
 	}
 
+	dc, err := c.cfg.storedDataCenter(tokens.DataCenter)
+	if err != nil {
+		return "", err
+	}
+
 	now := c.cfg.Now()
-	g, err := c.refresh(ctx, zohoClient, tokens.RefreshToken)
+	g, err := c.refresh(ctx, dc, zohoClient, tokens.RefreshToken)
 	if err != nil {
 		return "", err
 	}

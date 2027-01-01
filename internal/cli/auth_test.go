@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AMI2080/zspr/internal/auth"
 	"github.com/AMI2080/zspr/internal/credstore"
 	"github.com/AMI2080/zspr/internal/testdir"
 )
@@ -60,7 +61,7 @@ func newServers(t *testing.T, accessToken string, expiry time.Time) *servers {
 	dir := testdir.New(t)
 	s.accounts = accounts.URL
 	s.settings = testSettings(map[string]string{"ZSPR_ACCOUNTS_URL": accounts.URL})
-	s.settings.trustedAPIURL = api.URL
+	s.settings.dataCenters = onlyAPI(api.URL)
 	s.settings.storeDir = func() (string, error) { return dir, nil }
 	s.store = credstore.File(dir)
 	s.save(t, accessToken, expiry)
@@ -150,8 +151,8 @@ func TestStoredTokenAfterZohoErrors(t *testing.T) {
 
 func TestCustomHostGetsNoStoredToken(t *testing.T) {
 	s := newServers(t, "stored-token", time.Now().Add(time.Hour))
-	custom := s.settings.trustedAPIURL
-	s.settings.trustedAPIURL = trustedAPIURL
+	custom := s.settings.dataCenters[0].API
+	s.settings.dataCenters = auth.ZohoDataCenters
 	s.settings.storeDir = func() (string, error) {
 		t.Error("the credential store was used")
 		return "", errors.New("unexpected")
@@ -170,10 +171,10 @@ func TestCustomHostGetsNoStoredToken(t *testing.T) {
 	}
 }
 
-func TestPreviewUsesNoCredentials(t *testing.T) {
+// The preview needs the store only for the data center, so it works without one.
+func TestPreviewWithoutStore(t *testing.T) {
 	s := newServers(t, "stored-token", time.Now())
 	s.settings.storeDir = func() (string, error) {
-		t.Error("the credential store was used")
 		return "", errors.New("unexpected")
 	}
 	code, stdout, stderr := runWith(context.Background(), s.settings, "api", "x", "--dry-run")
@@ -228,7 +229,7 @@ func TestCredentialExitCodes(t *testing.T) {
 func runHelper() int {
 	s := testSettings(nil)
 	s.getenv = os.Getenv
-	s.trustedAPIURL = os.Getenv(trustedEnv)
+	s.dataCenters = onlyAPI(os.Getenv(trustedEnv))
 	s.storeDir = func() (string, error) { return os.Getenv(helperEnv), nil }
 	fmt.Println("ready")
 	io.Copy(io.Discard, os.Stdin)
@@ -253,7 +254,7 @@ func TestParallelProcessesRefreshOnce(t *testing.T) {
 	var processes []process
 	for range count {
 		p := process{cmd: exec.CommandContext(t.Context(), exe), stderr: &strings.Builder{}}
-		p.cmd.Env = append(os.Environ(), helperEnv+"="+dir, trustedEnv+"="+s.settings.trustedAPIURL,
+		p.cmd.Env = append(os.Environ(), helperEnv+"="+dir, trustedEnv+"="+s.settings.dataCenters[0].API,
 			"ZSPR_ACCOUNTS_URL="+s.accounts, "ZSPR_BASE_URL=", "ZSPR_ACCESS_TOKEN=",
 			"ZSPR_CLIENT_ID=", "ZSPR_CLIENT_SECRET=", "ZSPR_REFRESH_TOKEN=")
 		p.cmd.Stderr = p.stderr

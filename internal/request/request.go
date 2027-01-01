@@ -94,6 +94,17 @@ func CheckToken(token string) error {
 // Origin returns the scheme and host that the request goes to.
 func (r *Request) Origin() string { return r.url.Scheme + "://" + r.url.Host }
 
+// SetOrigin sends the request to the server at base instead. The path and query
+// stay the same, so base must be an address without a path.
+func (r *Request) SetOrigin(base string) error {
+	u, err := ParseBaseURL(base)
+	if err != nil {
+		return err
+	}
+	r.url.Scheme, r.url.Host = u.Scheme, u.Host
+	return nil
+}
+
 // IsLoopback reports whether the request goes to this machine.
 func (r *Request) IsLoopback() bool { return IsLoopbackHost(r.url.Hostname()) }
 

@@ -8,7 +8,7 @@ Download the file for your computer from the [latest release](https://github.com
 
 ## Usage
 
-Sign in from the browser with a Zoho account in the Saudi Arabia data center:
+Sign in from the browser with a Zoho account from any data center except China:
 
 ```sh
 zspr auth login
@@ -34,6 +34,7 @@ Scripts can use environment variables instead of signing in:
 | --- | --- |
 | `ZSPR_ACCESS_TOKEN` | Use this access token. It takes priority over all other credentials, and is never sent over plain HTTP except to loopback addresses. |
 | `ZSPR_CLIENT_ID`, `ZSPR_CLIENT_SECRET`, `ZSPR_REFRESH_TOKEN` | Get a new access token on every run. Set all three. |
+| `ZSPR_DATA_CENTER` | Set the data center of the account for the variables above: `us`, `eu`, `in`, `au`, `jp`, `ca`, `sa`, `uk`, `ae`, or `sg`. The default is `sa`. A stored sign-in does not need it. |
 | `ZSPR_BASE_URL` | Override the API base URL for testing. Only `ZSPR_ACCESS_TOKEN` is sent to a custom URL. |
 | `ZSPR_ACCOUNTS_URL` | Override the accounts URL for testing. Only loopback addresses are accepted. |
 

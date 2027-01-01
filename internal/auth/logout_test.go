@@ -54,11 +54,12 @@ func newLogoutFixture(t *testing.T) *logoutFixture {
 	t.Cleanup(server.Close)
 	f.env = map[string]string{"ZSPR_ACCOUNTS_URL": server.URL}
 	f.cfg = Config{
-		Getenv:   func(name string) string { return f.env[name] },
-		HTTP:     client.New(5 * time.Second),
-		StoreDir: func() (string, error) { return f.dir, nil },
-		Now:      func() time.Time { return testNow },
-		Warn:     func(message string) { f.warnings = append(f.warnings, message) },
+		Getenv:      func(name string) string { return f.env[name] },
+		HTTP:        client.New(5 * time.Second),
+		DataCenters: ZohoDataCenters,
+		StoreDir:    func() (string, error) { return f.dir, nil },
+		Now:         func() time.Time { return testNow },
+		Warn:        func(message string) { f.warnings = append(f.warnings, message) },
 	}
 	check(t, credstore.Keyring().SaveClient(credstore.Client{ID: "id", Secret: "hush-client"}))
 	check(t, credstore.Keyring().SaveTokens(credstore.Tokens{RefreshToken: "hush-refresh", AccessToken: "hush-access"}))

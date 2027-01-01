@@ -117,11 +117,12 @@ func writeClientFile(t *testing.T, content string) string {
 
 func (f *loginFixture) newLogin() (*Login, error) {
 	return NewLogin(Config{
-		Getenv:   func(name string) string { return f.env[name] },
-		HTTP:     client.New(5 * time.Second),
-		StoreDir: func() (string, error) { return f.dir, nil },
-		Now:      func() time.Time { return f.now },
-		Warn:     func(message string) { f.warnings = append(f.warnings, message) },
+		Getenv:      func(name string) string { return f.env[name] },
+		HTTP:        client.New(5 * time.Second),
+		DataCenters: ZohoDataCenters,
+		StoreDir:    func() (string, error) { return f.dir, nil },
+		Now:         func() time.Time { return f.now },
+		Warn:        func(message string) { f.warnings = append(f.warnings, message) },
 
 		BuiltInClient: f.builtIn,
 	}, f.opts)
@@ -222,7 +223,12 @@ func TestLoginPollResults(t *testing.T) {
 	}{
 		{"denied", []string{pending, `{"error":"access_denied"}`}, "refused", true},
 		{"expired", []string{`400 {"error":"expired"}`}, "expired", true},
-		{"other data center", []string{`{"error":"other_dc"}`}, "Saudi Arabia", true},
+		{"other data center", []string{`{"error":"other_dc","user_location":"eu"}`, pending, approved}, "", false},
+		{"unnamed data center", []string{`{"error":"other_dc"}`}, "did not say", true},
+		{"unsupported data center", []string{`{"error":"other_dc","user_location":"cn"}`}, `("cn")`, true},
+		{"secret as data center", []string{`{"error":"other_dc","user_location":"hush-1"}`}, "an unknown error", true},
+		{"moved twice", []string{`{"error":"other_dc","user_location":"eu"}`, `{"error":"other_dc","user_location":"in"}`}, "did not say", true},
+		{"client not enabled there", []string{`{"error":"other_dc","user_location":"EU"}`, `{"error":"invalid_client"}`}, "Europe data center (invalid_client): enable it", true},
 		{"wrong secret", []string{`{"error":"invalid_client_secret"}`}, "--client-file", true},
 		{"other error", []string{`{"error":"strange_error"}`}, `"strange_error"`, true},
 		{"secret in the error", []string{`{"error":"hush-client"}`}, "an unknown error", true},
@@ -343,7 +349,7 @@ func TestLoginStartErrors(t *testing.T) {
 
 func TestLoginLinks(t *testing.T) {
 	server := func(override string) accounts {
-		a, err := newAccounts(Config{Getenv: func(string) string { return override }})
+		a, err := newAccounts(Config{Getenv: func(string) string { return override }}, DataCenter{Accounts: "https://accounts.zoho.sa"})
 		check(t, err)
 		return a
 	}

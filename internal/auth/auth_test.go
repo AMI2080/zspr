@@ -100,11 +100,12 @@ func (f *fixture) useEnv() {
 func (f *fixture) choose(t *testing.T) *Credentials {
 	t.Helper()
 	c, err := Choose(Config{
-		Getenv:   func(name string) string { return f.env[name] },
-		HTTP:     client.New(5 * time.Second),
-		StoreDir: func() (string, error) { return f.dir, nil },
-		Now:      func() time.Time { return testNow },
-		Warn:     func(message string) { f.warnings = append(f.warnings, message) },
+		Getenv:      func(name string) string { return f.env[name] },
+		HTTP:        client.New(5 * time.Second),
+		DataCenters: ZohoDataCenters,
+		StoreDir:    func() (string, error) { return f.dir, nil },
+		Now:         func() time.Time { return testNow },
+		Warn:        func(message string) { f.warnings = append(f.warnings, message) },
 
 		BuiltInClient: f.builtIn,
 	}, true)
@@ -167,7 +168,7 @@ func TestChoose(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// The nil StoreDir and HTTP fail the test if Choose uses them.
-			c, err := Choose(Config{Getenv: func(name string) string { return tt.env[name] }}, tt.trusted)
+			c, err := Choose(Config{Getenv: func(name string) string { return tt.env[name] }, DataCenters: ZohoDataCenters}, tt.trusted)
 			if tt.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) || strings.Contains(err.Error(), "hush") {
 					t.Errorf("error = %v, want it to contain %q", err, tt.wantErr)

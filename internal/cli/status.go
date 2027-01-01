@@ -46,11 +46,11 @@ func newStatusCommand(s settings) *cobra.Command {
 			if cmd.Context().Err() != nil {
 				return checkErr
 			}
-			api := "Zoho Sprints"
-			if req.Origin() != s.trustedAPIURL {
+			api, custom := "Zoho Sprints", !s.dataCenters.HasAPI(req.Origin())
+			if custom {
 				api = req.Origin()
 			}
-			text, err := describe(creds, api, checkErr, s.now())
+			text, err := describe(creds, api, custom, checkErr, s.now())
 			if err != nil {
 				return runtimeError(cmd.Context(), err)
 			}
@@ -97,8 +97,9 @@ func checkAccess(cmd *cobra.Command, s settings, req *request.Request, creds *au
 	}
 }
 
-// describe returns the status after a check that ended with checkErr.
-func describe(creds *auth.Credentials, api string, checkErr error, now time.Time) (string, error) {
+// describe returns the status after a check of api that ended with checkErr. A
+// custom address is in no data center.
+func describe(creds *auth.Credentials, api string, custom bool, checkErr error, now time.Time) (string, error) {
 	headline := "signed in; " + api + " accepted the access token"
 	var coded *exitError
 	rejected := errors.As(checkErr, &coded) && coded.code == exitAuth
@@ -109,6 +110,14 @@ func describe(creds *auth.Credentials, api string, checkErr error, now time.Time
 		headline = "unknown; the check failed"
 	}
 
+	var dataCenter string
+	if !custom {
+		dc, err := creds.DataCenter()
+		if err != nil {
+			return "", err
+		}
+		dataCenter = "Data center:   " + dc.Name + " (" + dc.Code + ")\n"
+	}
 	var source, token string
 	scopes := "unknown"
 	switch creds.Source {
@@ -130,6 +139,7 @@ func describe(creds *auth.Credentials, api string, checkErr error, now time.Time
 	}
 	return "Status:        " + headline + "\n" +
 		"Source:        " + source + "\n" +
+		dataCenter +
 		"Scopes:        " + scopes + "\n" +
 		"Access token:  " + token + "\n", nil
 }

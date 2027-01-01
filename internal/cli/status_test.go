@@ -73,7 +73,7 @@ func newStatusFixture(t *testing.T) *statusFixture {
 	dir := testdir.New(t)
 	f.env = map[string]string{"ZSPR_ACCOUNTS_URL": accounts}
 	f.settings = testSettings(f.env)
-	f.settings.trustedAPIURL = api
+	f.settings.dataCenters = onlyAPI(api)
 	f.settings.storeDir = func() (string, error) { return dir, nil }
 	f.settings.now = func() time.Time { return f.now }
 	f.store = credstore.File(dir)
@@ -119,6 +119,7 @@ func TestStatusOutput(t *testing.T) {
 	want := "Status:        signed in; Zoho Sprints accepted the access token\n" +
 		"Source:        stored sign-in\n" +
 		"Stored in:     " + f.store.String() + "\n" +
+		"Data center:   Test (sa)\n" +
 		"Scopes:        a.READ\n               \"b\\x1b[2J\"\n" +
 		"Access token:  valid until " + f.expiry(time.Hour) + "\n"
 	if code != exitOK || stdout != want || stderr != "" {
@@ -188,7 +189,7 @@ func TestStatusOfVariables(t *testing.T) {
 	f.env["ZSPR_ACCESS_TOKEN"] = "secret-env"
 	f.api = []string{teamsReply}
 	code, stdout, _ := f.run(t.Context(), t)
-	if code != exitOK || !strings.HasSuffix(stdout, "Source:        ZSPR_ACCESS_TOKEN\nScopes:        unknown\nAccess token:  expiry unknown\n") {
+	if code != exitOK || !strings.HasSuffix(stdout, "Source:        ZSPR_ACCESS_TOKEN\nData center:   Test (sa)\nScopes:        unknown\nAccess token:  expiry unknown\n") {
 		t.Errorf("exit code = %d, stdout = %q", code, stdout)
 	}
 	// A rejected variable is not retried, and the stored sign-in stays as it is.
@@ -203,9 +204,9 @@ func TestStatusOfVariables(t *testing.T) {
 	}
 
 	// A custom address gets only that variable, and is named in the result.
-	f.env["ZSPR_BASE_URL"] = f.settings.trustedAPIURL
-	custom := f.settings.trustedAPIURL
-	f.settings.trustedAPIURL = trustedAPIURL
+	f.env["ZSPR_BASE_URL"] = f.settings.dataCenters[0].API
+	custom := f.settings.dataCenters[0].API
+	f.settings.dataCenters = auth.ZohoDataCenters
 	f.api = []string{teamsReply}
 	_, stdout, _ = f.run(t.Context(), t)
 	checkOutput(t, "stdout", stdout, "signed in; "+custom+" accepted")
@@ -220,7 +221,7 @@ func TestStatusOfVariables(t *testing.T) {
 	f.env["ZSPR_CLIENT_ID"], f.env["ZSPR_CLIENT_SECRET"], f.env["ZSPR_REFRESH_TOKEN"] = "secret-id", "secret-client", "secret-refresh"
 	f.accounts, f.api = []string{refreshed}, []string{teamsReply}
 	code, stdout, _ = f.run(t.Context(), t)
-	if code != exitOK || !strings.HasSuffix(stdout, "ZSPR_REFRESH_TOKEN\nScopes:        unknown\nAccess token:  expiry unknown; each command gets a new one\n") {
+	if code != exitOK || !strings.HasSuffix(stdout, "ZSPR_REFRESH_TOKEN\nData center:   Test (sa)\nScopes:        unknown\nAccess token:  expiry unknown; each command gets a new one\n") {
 		t.Errorf("refresh variables: exit code = %d, stdout = %q", code, stdout)
 	}
 }

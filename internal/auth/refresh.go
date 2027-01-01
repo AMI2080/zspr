@@ -8,9 +8,13 @@ import (
 	"github.com/AMI2080/zspr/internal/credstore"
 )
 
-// refresh asks the accounts server for a new access token.
-func (c *Credentials) refresh(ctx context.Context, zc credstore.Client, refreshToken string) (grant, error) {
-	r, err := c.accounts.post(ctx, "/oauth/v2/token", url.Values{
+// refresh asks the accounts server of dc for a new access token.
+func (c *Credentials) refresh(ctx context.Context, dc DataCenter, zc credstore.Client, refreshToken string) (grant, error) {
+	server, err := newAccounts(c.cfg, dc)
+	if err != nil {
+		return grant{}, err
+	}
+	r, err := server.post(ctx, "/oauth/v2/token", url.Values{
 		"grant_type":    {"refresh_token"},
 		"client_id":     {zc.ID},
 		"client_secret": {zc.Secret},

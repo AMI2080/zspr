@@ -1,12 +1,12 @@
 # Set up and use `zspr`
 
-`zspr` sends requests to Zoho Sprints from a terminal. Each person signs in with their own Zoho account, and the tool has the same permissions as that account. This version supports accounts in the Saudi Arabia data center only.
+`zspr` sends requests to Zoho Sprints from a terminal. Each person signs in with their own Zoho account, and the tool has the same permissions as that account.
 
 ## Before you start
 
 You need:
 
-- A Zoho account that uses Zoho Sprints in the Saudi Arabia data center.
+- A Zoho account that uses Zoho Sprints. Every Zoho data center except China works: United States, Europe, India, Australia, Japan, Canada, Saudi Arabia, United Kingdom, United Arab Emirates, and Singapore. The tool finds yours when you sign in.
 - A terminal: **PowerShell** on Windows, or **Terminal** on macOS and Linux.
 
 Copy the commands as they are. Replace example values, such as `123`, with your own.
@@ -209,7 +209,7 @@ This asks Zoho Sprints if it accepts your sign-in. The first line of the result 
 - **not signed in:** Run `zspr auth login`.
 - **unknown:** The check failed, for example because you are offline. Your sign-in did not change. Read the message and try again later.
 
-The command also shows where your sign-in details come from, your scopes (permissions), and when the access token expires. If the details come from environment variables (see section 7), the scopes and expiry are unknown. The command does not show secrets or change anything in Zoho Sprints. Each check counts toward the limit of 30 requests per minute.
+The command also shows where your sign-in details come from, the data center of your account, your scopes (permissions), and when the access token expires. If the details come from environment variables (see section 7), the scopes and expiry are unknown. The command does not show secrets or change anything in Zoho Sprints. Each check counts toward the limit of 30 requests per minute.
 
 The tool renews the access token automatically, so you do not need to sign in every hour.
 
@@ -231,7 +231,7 @@ Always preview `POST` and `DELETE` requests first. When you remove `--dry-run`, 
 zspr auth logout
 ```
 
-This cancels your sign-in at Zoho and removes the tokens from your computer. It keeps the client details for your next sign-in. If you see a warning that the sign-in may still be active at Zoho, sign in to [accounts.zoho.sa](https://accounts.zoho.sa) in your browser. Open **Sessions**, then **Connected Apps**, and revoke the access of this app.
+This cancels your sign-in at Zoho and removes the tokens from your computer. It keeps the client details for your next sign-in. If you see a warning that the sign-in may still be active at Zoho, open the address in the warning in your browser and sign in. Open **Sessions**, then **Connected Apps**, and revoke the access of this app.
 
 If the message says that the tokens are still on your computer, run the command again.
 
@@ -309,6 +309,7 @@ This section is for CI jobs and scripts that run without a person. In these jobs
 | --- | --- |
 | `ZSPR_ACCESS_TOKEN` | An access token to use directly. It has priority over all other sign-in details. The tool does not renew it. |
 | `ZSPR_CLIENT_ID`, `ZSPR_CLIENT_SECRET`, `ZSPR_REFRESH_TOKEN` | Get an access token without a saved sign-in. Set all three together. |
+| `ZSPR_DATA_CENTER` | Set the data center of the account for the variables above: `us`, `eu`, `in`, `au`, `jp`, `ca`, `sa`, `uk`, `ae`, or `sg`. The default is `sa`. |
 | `ZSPR_BASE_URL` | Change the API address, for testing only. The tool sends only `ZSPR_ACCESS_TOKEN` to this address. |
 | `ZSPR_ACCOUNTS_URL` | Change the accounts address, for testing on the same computer only. |
 
@@ -324,12 +325,14 @@ The first three parts are for a company that uses its own Zoho client. If your t
 
 1. Open the Zoho API console and follow [Zoho's client registration guide](https://www.zoho.com/accounts/protocol/oauth-setup.html).
 2. Choose the **Non-browser** client type. Enter a client name and a homepage URL. This type does not need a redirect URI.
-3. Make sure the client is enabled for the Saudi Arabia data center. See [Zoho's data center guide](https://www.zoho.com/accounts/protocol/oauth/multi-dc.html).
+3. If some accounts belong to another data center, open the **Settings** tab and enable those data centers. Select **Use the same OAuth credentials for all data centers**, because the tool uses one secret. See [Zoho's data center guide](https://www.zoho.com/accounts/protocol/oauth/multi-dc.html).
 4. Copy the client ID and client secret from the **Client Secret** tab to a file named `zspr-client.json`:
 
    ```json
    { "client_id": "...", "client_secret": "..." }
    ```
+
+   If you created the client outside Saudi Arabia, add the code of its data center from section 7, such as `"data_center": "eu"`.
 
 5. Put the file in the company's password manager. Give access only to people who need it. Delete your local copy.
 
@@ -354,7 +357,7 @@ Zoho allows 20 active refresh tokens for each user and client. After that, Zoho 
 
 Maintainers need a Zoho client for the releases. Use a separate client that is not used for anything else, because anyone can extract its secret from the downloaded files. The secret alone does not give access to an account, but someone could use it to pretend to be `zspr`.
 
-1. Create the client as described above. You do not need the file.
+1. Create the client in the Saudi Arabia console, as described above, and enable every data center. You do not need the file.
 2. In the GitHub repository, open **Settings**, **Secrets and variables**, **Actions**.
 3. Add `ZSPR_RELEASE_CLIENT_ID` and `ZSPR_RELEASE_CLIENT_SECRET`. The release stops if one is missing.
 

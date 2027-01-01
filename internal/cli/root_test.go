@@ -14,6 +14,7 @@ import (
 
 	"github.com/zalando/go-keyring"
 
+	"github.com/AMI2080/zspr/internal/auth"
 	"github.com/AMI2080/zspr/internal/client"
 	"github.com/AMI2080/zspr/internal/request"
 )
@@ -74,15 +75,20 @@ func run(env map[string]string, args ...string) (code int, stdout, stderr string
 
 func testSettings(env map[string]string) settings {
 	return settings{
-		build:         Build{Version: "1.2.3"},
-		getenv:        func(name string) string { return env[name] },
-		http:          client.New(client.DefaultTimeout),
-		trustedAPIURL: trustedAPIURL,
-		storeDir:      func() (string, error) { return "", errors.New("the test did not set a store directory") },
-		now:           time.Now,
-		openBrowser:   func(string) error { return errors.New("the test did not expect a browser") },
-		sleep:         sleep,
+		build:       Build{Version: "1.2.3"},
+		getenv:      func(name string) string { return env[name] },
+		http:        client.New(client.DefaultTimeout),
+		dataCenters: auth.ZohoDataCenters,
+		storeDir:    func() (string, error) { return "", errors.New("the test did not set a store directory") },
+		now:         time.Now,
+		openBrowser: func(string) error { return errors.New("the test did not expect a browser") },
+		sleep:       sleep,
 	}
+}
+
+// onlyAPI makes url the API of the default data center, and the only one.
+func onlyAPI(url string) auth.DataCenters {
+	return auth.DataCenters{{Code: "sa", Name: "Test", Accounts: "https://accounts.invalid", API: url}}
 }
 
 func runWith(ctx context.Context, s settings, args ...string) (code int, stdout, stderr string) {

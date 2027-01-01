@@ -1,0 +1,166 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Check the Zoho client
+        env:
+          ZSPR_RELEASE_CLIENT_ID: ${{ secrets.ZSPR_RELEASE_CLIENT_ID }}
+          ZSPR_RELEASE_CLIENT_SECRET: ${{ secrets.ZSPR_RELEASE_CLIENT_SECRET }}
+        run: |
+          for name in ZSPR_RELEASE_CLIENT_ID ZSPR_RELEASE_CLIENT_SECRET; do
+            if [[ ! ${!name} =~ ^[A-Za-z0-9._-]+$ ]]; then
+              echo "::error::The Actions secret $name is missing, or has spaces or unexpected characters."
+              exit 1
+            fi
+          done
+      - name: Build archives and checksums
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          version: v2.20.7
+          args: release --clean
+        env:
+          ZSPR_RELEASE_CLIENT_ID: ${{ secrets.ZSPR_RELEASE_CLIENT_ID }}
+          ZSPR_RELEASE_CLIENT_SECRET: ${{ secrets.ZSPR_RELEASE_CLIENT_SECRET }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/checksums.txt
+          if-no-files-found: error
+
+  # Each target runs on a hosted runner with the same system and architecture.
+  smoke:
+    name: smoke (${{ matrix.target }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: windows_amd64, os: windows-latest }
+          - { target: windows_arm64, os: windows-11-arm }
+          - { target: darwin_amd64, os: macos-26-intel }
+          - { target: darwin_arm64, os: macos-latest }
+          - { target: linux_amd64, os: ubuntu-latest }
+          - { target: linux_arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
+      - name: Extract the archive
+        run: |
+          mkdir extracted
+          archive="zspr_${GITHUB_REF_NAME}_${TARGET}"
+          if [ "$RUNNER_OS" = Windows ]; then
+            # Git Bash puts GNU tar first, and it cannot read .zip files.
+            "$SYSTEMROOT/System32/tar.exe" -xf "$archive.zip" -C extracted
+          else
+            tar -xzf "$archive.tar.gz" -C extracted
+          fi
+      - name: Run the extracted command
+        run: |
+          ./extracted/zspr --version | tee version.txt
+          grep -qF "$GITHUB_REF_NAME" version.txt
+          ./extracted/zspr --help
+      - name: Send local requests
+        env:
+          ZSPR_BASE_URL: http://127.0.0.1:8099
+          ZSPR_ACCOUNTS_URL: http://127.0.0.1:8099
+        run: |
+          python=$(command -v python || command -v python3)
+          "$python" -m http.server 8099 --bind 127.0.0.1 &
+          trap 'kill $!' EXIT
+          curl -sS --retry 10 --retry-delay 1 --retry-connrefused -o /dev/null "$ZSPR_BASE_URL"
+          ./extracted/zspr api version.txt | grep -qF "$GITHUB_REF_NAME"
+          # This server answers every POST with 501. Without a built-in client,
+          # zspr stops before it sends one.
+          ./extracted/zspr auth login --no-browser --insecure-storage 2> login.txt || true
+          grep -F "HTTP 501" login.txt
+
+  # Runs even after a failure, so the summary always covers every target.
+  summary:
+    needs: [build, smoke]
+    if: always() && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: Record which targets were executed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOBS: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs
+        run: |
+          gh api --paginate "$JOBS" --jq '.jobs[] | "\(.name)=\(.conclusion)"' > jobs.txt
+          {
+            echo "| Target | Status |"
+            echo "| --- | --- |"
+            for target in {windows,darwin,linux}_{amd64,arm64}; do
+              if grep -qxF "smoke ($target)=success" jobs.txt; then
+                echo "| $target | Executed: --version, --help, and local requests passed |"
+              else
+                echo "| $target | Build-only: no successful run |"
+              fi
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  draft:
+    needs: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
+          path: dist
+      - name: Verify checksums
+        working-directory: dist
+        run: sha256sum --check --strict checksums.txt
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes dist/*

@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+version: 2
+
+project_name: zspr
+
+builds:
+  - main: ./cmd/zspr
+    binary: zspr
+    env:
+      - CGO_ENABLED=0
+    goos: [windows, darwin, linux]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    ldflags:
+      # The client can be extracted from the files. Without these variables,
+      # users need --client-file. release.yml requires them.
+      - >-
+        -s -w -X main.version=v{{ .Version }}
+        -X main.clientID={{ envOrDefault "ZSPR_RELEASE_CLIENT_ID" "" }}
+        -X main.clientSecret={{ envOrDefault "ZSPR_RELEASE_CLIENT_SECRET" "" }}
+
+archives:
+  - name_template: zspr_v{{ .Version }}_{{ .Os }}_{{ .Arch }}
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - README.md
+      - docs/setup.md
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-SNAPSHOT-{{ .ShortCommit }}"
+
+changelog:
+  disable: true
+
+# The release workflow smoke-tests the archives, then creates a draft release.
+release:
+  disable: true

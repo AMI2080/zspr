@@ -9,13 +9,19 @@ Run one command. It checks the checksum of the download before it installs anyth
 On Windows, in PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/AMI2080/zspr/main/install.ps1 | iex
+irm https://zspr.abdelrhman.net/win | iex
+```
+
+Or in Command Prompt:
+
+```bat
+powershell -c "irm https://zspr.abdelrhman.net/win | iex"
 ```
 
 On macOS or Linux, in Terminal:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/AMI2080/zspr/main/install.sh | sh
+curl -fsSL https://zspr.abdelrhman.net/sh | sh
 ```
 
 Or download the file for your computer from the [latest release](https://github.com/AMI2080/zspr/releases/latest). The [setup guide](docs/setup.md) explains each step for Windows, macOS, and Linux.

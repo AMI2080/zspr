@@ -15,12 +15,20 @@ Copy the commands as they are. Replace example values, such as `123`, with your 
 
 The command downloads the latest release, checks the file against `checksums.txt`, and installs `zspr`. If the check fails, it installs nothing. To update `zspr`, run the command again. You can read the script for [Windows](../install.ps1) or [macOS and Linux](../install.sh) first.
 
+The addresses at `zspr.abdelrhman.net` lead to these scripts on GitHub. If one does not open, replace `https://zspr.abdelrhman.net/win` with `https://raw.githubusercontent.com/AMI2080/zspr/main/install.ps1`, or `https://zspr.abdelrhman.net/sh` with `https://raw.githubusercontent.com/AMI2080/zspr/main/install.sh`.
+
 ### With PowerShell on Windows
 
 Open PowerShell and run:
 
 ```powershell
-irm https://raw.githubusercontent.com/AMI2080/zspr/main/install.ps1 | iex
+irm https://zspr.abdelrhman.net/win | iex
+```
+
+If you see `'irm' is not recognized`, you are in Command Prompt, not PowerShell. Run this there instead, then open a new window:
+
+```bat
+powershell -c "irm https://zspr.abdelrhman.net/win | iex"
 ```
 
 This installs `zspr` for your Windows account. You do not need administrator rights.
@@ -30,7 +38,7 @@ Windows normally shows no SmartScreen warning this way, because the browser does
 To install another release, such as a test version, give its name:
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/AMI2080/zspr/main/install.ps1))) -Version v0.1.0
+& ([scriptblock]::Create((irm https://zspr.abdelrhman.net/win))) -Version v0.1.0
 ```
 
 ### With Terminal on macOS or Linux
@@ -38,7 +46,7 @@ To install another release, such as a test version, give its name:
 Open Terminal and run:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AMI2080/zspr/main/install.sh | sh
+curl -fsSL https://zspr.abdelrhman.net/sh | sh
 ```
 
 This installs `zspr` in `/usr/local/bin`. Enter your computer password if asked. On macOS, you normally see no Gatekeeper warning this way, because the browser does not download the file. The file is still not digitally signed.
@@ -46,13 +54,13 @@ This installs `zspr` in `/usr/local/bin`. Enter your computer password if asked.
 To install another release, such as a test version, give its name:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AMI2080/zspr/main/install.sh | sh -s -- v0.1.0
+curl -fsSL https://zspr.abdelrhman.net/sh | sh -s -- v0.1.0
 ```
 
 If you cannot use `sudo`, choose a folder of your own that is in your `PATH`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AMI2080/zspr/main/install.sh | ZSPR_INSTALL_DIR="$HOME/.local/bin" sh
+curl -fsSL https://zspr.abdelrhman.net/sh | ZSPR_INSTALL_DIR="$HOME/.local/bin" sh
 ```
 
 On Linux, use either this command or the `.deb` or `.rpm` package from step 1, not both.

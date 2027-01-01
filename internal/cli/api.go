@@ -4,18 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"regexp"
 	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/AMI2080/zspr/internal/auth"
 	"github.com/AMI2080/zspr/internal/client"
 	"github.com/AMI2080/zspr/internal/request"
 )
-
-const defaultBaseURL = "https://sprintsapi.zoho.sa"
 
 const apiExamples = `  # List workspaces
   zspr api zsapi/teams/
@@ -41,10 +39,14 @@ func newAPICommand(s settings) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "api <endpoint> [key=value ...]",
 		Short: "Send an API request",
-		Long: "Send an API request and print the response body. Set the access token in the\n" +
-			"ZSPR_ACCESS_TOKEN environment variable.\n\n" +
+		Long: "Send an API request and print the response body.\n\n" +
 			"key=value arguments are query parameters for every method. Leave out the\n" +
-			"endpoint's leading slash, because Git Bash can rewrite it as a file path.",
+			"endpoint's leading slash, because Git Bash can rewrite it as a file path.\n\n" +
+			"The access token comes from the first of these that is set:\n" +
+			"  1. ZSPR_ACCESS_TOKEN\n" +
+			"  2. ZSPR_CLIENT_ID, ZSPR_CLIENT_SECRET, and ZSPR_REFRESH_TOKEN together\n" +
+			"  3. the stored sign-in\n" +
+			"With a custom ZSPR_BASE_URL, only ZSPR_ACCESS_TOKEN is used.",
 		Example: apiExamples,
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -56,27 +58,37 @@ func newAPICommand(s settings) *cobra.Command {
 			spec.UserAgent = "zspr/" + s.version
 			spec.BaseURL = s.getenv("ZSPR_BASE_URL")
 			if spec.BaseURL == "" {
-				spec.BaseURL = defaultBaseURL
+				spec.BaseURL = s.trustedAPIURL
 			}
 			req, err := request.Build(spec)
 			if err != nil {
 				return err
 			}
-			token, err := authorize(req, s.getenv)
+			creds, err := auth.Choose(auth.Config{
+				Getenv:    s.getenv,
+				HTTP:      s.http,
+				UserAgent: spec.UserAgent,
+				StoreDir:  s.storeDir,
+				Now:       s.now,
+				Warn:      func(message string) { fmt.Fprintln(cmd.ErrOrStderr(), "Warning:", message) },
+			}, req.Origin() == s.trustedAPIURL)
 			if err != nil {
 				return err
 			}
+			if creds.Source == auth.AccessTokenEnv {
+				// Report a bad token as a configuration error, also in a preview.
+				if _, err := attachToken(cmd.Context(), req, creds); err != nil {
+					return fmt.Errorf("ZSPR_ACCESS_TOKEN: %w", err)
+				}
+			}
 
 			if dryRun {
-				if err := req.Preview(cmd.OutOrStdout()); err != nil {
+				if err := req.Preview(cmd.OutOrStdout(), creds.Source != auth.NoSource); err != nil {
 					return &exitError{exitRuntime, fmt.Errorf("write preview: %w", err)}
 				}
 				return nil
 			}
-			if token == "" && !req.IsLoopback() {
-				return &exitError{exitAuth, errors.New("no access token: set ZSPR_ACCESS_TOKEN")}
-			}
-			return send(cmd.Context(), client.New(s.timeout), req, token, cmd.OutOrStdout())
+			return send(cmd, s.http, req, creds)
 		},
 	}
 
@@ -92,42 +104,72 @@ func newAPICommand(s settings) *cobra.Command {
 	return cmd
 }
 
-// authorize attaches the access token to req and returns it, or returns "" when
-// none is set.
-func authorize(req *request.Request, getenv func(string) string) (string, error) {
-	token := strings.TrimSpace(getenv("ZSPR_ACCESS_TOKEN"))
-	if token == "" {
-		return "", nil
+// attachToken gets the access token, adds it to req, and returns it.
+func attachToken(ctx context.Context, req *request.Request, creds *auth.Credentials) (string, error) {
+	token, err := creds.Token(ctx)
+	if err != nil {
+		return "", err
 	}
-	if err := req.SetToken(token); err != nil {
-		return "", fmt.Errorf("ZSPR_ACCESS_TOKEN: %w", err)
-	}
-	return token, nil
+	return token, req.SetToken(token)
 }
 
 // send sends req once and writes a successful response body to stdout.
-func send(ctx context.Context, c *client.Client, req *request.Request, token string, stdout io.Writer) error {
+func send(cmd *cobra.Command, c *client.Client, req *request.Request, creds *auth.Credentials) error {
+	ctx := cmd.Context()
+	var token string
+	if creds.Source != auth.NoSource {
+		var err error
+		if token, err = attachToken(ctx, req, creds); err != nil {
+			return runtimeError(ctx, err)
+		}
+	} else if !req.IsLoopback() {
+		return &exitError{exitAuth, errors.New("no access token: with a custom ZSPR_BASE_URL, set ZSPR_ACCESS_TOKEN")}
+	}
+
 	httpReq, err := req.HTTPRequest(ctx)
 	if err != nil {
-		return &exitError{exitRuntime, err}
+		return runtimeError(ctx, err)
 	}
 	resp, err := c.Send(httpReq)
 	if err != nil {
-		if ctx.Err() != nil {
-			return &exitError{exitCancelled, errors.New("cancelled")}
-		}
-		return &exitError{exitRuntime, err}
+		return runtimeError(ctx, err)
 	}
 
 	// Only the HTTP status decides success. Whether a 2xx body can report a
 	// failure in its "status" key is still to be verified against the live API.
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return apiError(resp, token)
+		if resp.StatusCode == http.StatusUnauthorized {
+			if err := creds.DiscardToken(ctx, token); err != nil {
+				fmt.Fprintln(cmd.ErrOrStderr(), "Warning: the rejected access token is still stored:", err)
+			}
+		}
+		return apiError(resp, token, creds.Source)
 	}
-	if _, err := stdout.Write(resp.Body); err != nil {
+	if _, err := cmd.OutOrStdout().Write(resp.Body); err != nil {
 		return &exitError{exitRuntime, fmt.Errorf("write response: %w", err)}
 	}
 	return nil
+}
+
+// runtimeError gives err the exit code for a failure after validation.
+func runtimeError(ctx context.Context, err error) error {
+	var signIn *auth.SignInError
+	switch {
+	case ctx.Err() != nil:
+		return &exitError{exitCancelled, errors.New("cancelled")}
+	case errors.As(err, &signIn):
+		return &exitError{exitAuth, err}
+	default:
+		return &exitError{exitRuntime, err}
+	}
+}
+
+// unauthorizedHints says how to replace a rejected token from each source.
+var unauthorizedHints = map[auth.Source]string{
+	auth.NoSource:        "set ZSPR_ACCESS_TOKEN.",
+	auth.AccessTokenEnv:  "the access token is expired or invalid. Set a new one in ZSPR_ACCESS_TOKEN.",
+	auth.RefreshTokenEnv: "the API rejected a new access token. Check that ZSPR_REFRESH_TOKEN belongs to the right account.",
+	auth.StoredSignIn:    "the stored access token was rejected. Run the command again to get a new one. If that fails too, run zspr auth login.",
 }
 
 // rateLimitCode finds Sprints error 7421 as a whole number. The shape of error
@@ -135,7 +177,7 @@ func send(ctx context.Context, c *client.Client, req *request.Request, token str
 var rateLimitCode = regexp.MustCompile(`\b7421\b`)
 
 // apiError describes a response that is not 2xx, without the token.
-func apiError(resp *client.Response, token string) error {
+func apiError(resp *client.Response, token string, source auth.Source) error {
 	lines := []string{"the API returned " + resp.Status}
 	if location := resp.Header.Get("Location"); location != "" {
 		lines = append(lines, "Location: "+location)
@@ -148,7 +190,7 @@ func apiError(resp *client.Response, token string) error {
 	switch resp.StatusCode {
 	case http.StatusUnauthorized:
 		code = exitAuth
-		lines = append(lines, "Hint: the access token is missing, expired, or invalid. Set a new one in ZSPR_ACCESS_TOKEN.")
+		lines = append(lines, "Hint: "+unauthorizedHints[source])
 	case http.StatusForbidden:
 		lines = append(lines, "Hint: the token may lack a scope, or your Zoho account may lack permission.")
 	}

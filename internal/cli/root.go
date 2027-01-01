@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/AMI2080/zspr/internal/client"
+	"github.com/AMI2080/zspr/internal/credstore"
 )
 
 const (
@@ -33,17 +34,32 @@ type exitError struct {
 func (e *exitError) Error() string { return e.err.Error() }
 func (e *exitError) Unwrap() error { return e.err }
 
-// settings holds what commands need from outside, so tests can replace it.
+// trustedAPIURL is the only API that receives stored or refreshed tokens.
+const trustedAPIURL = "https://sprintsapi.zoho.sa"
+
+// settings holds what commands need from outside, so tests can replace it. The
+// trusted API must not become configurable for users, because an environment
+// variable could then redirect stored tokens.
 type settings struct {
-	version string
-	getenv  func(string) string
-	timeout time.Duration // For each HTTP request.
+	version       string
+	getenv        func(string) string
+	http          *client.Client
+	trustedAPIURL string
+	storeDir      func() (string, error)
+	now           func() time.Time
 }
 
 // Execute runs zspr with args and returns the process exit code. Cancelling ctx
 // stops a request in progress. Environment variables are read through getenv.
 func Execute(ctx context.Context, version string, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
-	return execute(ctx, settings{version, getenv, client.DefaultTimeout}, args, stdout, stderr)
+	return execute(ctx, settings{
+		version:       version,
+		getenv:        getenv,
+		http:          client.New(client.DefaultTimeout),
+		trustedAPIURL: trustedAPIURL,
+		storeDir:      credstore.DefaultDir,
+		now:           time.Now,
+	}, args, stdout, stderr)
 }
 
 func execute(ctx context.Context, s settings, args []string, stdout, stderr io.Writer) int {

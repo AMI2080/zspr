@@ -72,9 +72,8 @@ func Build(spec Spec) (*Request, error) {
 // SetToken attaches an access token. It refuses to expose the token over plain
 // HTTP, except to this machine. Errors never contain the token.
 func (r *Request) SetToken(token string) error {
-	// Anything outside visible ASCII is a copying mistake, and could corrupt the header.
-	if token == "" || strings.ContainsFunc(token, func(c rune) bool { return c <= ' ' || c > '~' }) {
-		return errors.New("the access token is empty or contains spaces or other invalid characters")
+	if err := CheckToken(token); err != nil {
+		return err
 	}
 	if r.url.Scheme != "https" && !r.IsLoopback() {
 		return fmt.Errorf("refusing to send an access token to %s over plain HTTP: use https://", r.url.Host)
@@ -83,9 +82,23 @@ func (r *Request) SetToken(token string) error {
 	return nil
 }
 
+// CheckToken rejects a token that cannot be sent in a header. Anything outside
+// visible ASCII is a copying mistake or a damaged response.
+func CheckToken(token string) error {
+	if token == "" || strings.ContainsFunc(token, func(c rune) bool { return c <= ' ' || c > '~' }) {
+		return errors.New("the access token is empty or contains spaces or other invalid characters")
+	}
+	return nil
+}
+
+// Origin returns the scheme and host that the request goes to.
+func (r *Request) Origin() string { return r.url.Scheme + "://" + r.url.Host }
+
 // IsLoopback reports whether the request goes to this machine.
-func (r *Request) IsLoopback() bool {
-	host := r.url.Hostname()
+func (r *Request) IsLoopback() bool { return IsLoopbackHost(r.url.Hostname()) }
+
+// IsLoopbackHost reports whether host, without a port, names this machine.
+func IsLoopbackHost(host string) bool {
 	return strings.EqualFold(host, "localhost") || net.ParseIP(host).IsLoopback()
 }
 
@@ -104,11 +117,17 @@ func (r *Request) HTTPRequest(ctx context.Context) (*http.Request, error) {
 }
 
 // Preview writes a readable form of the request with the token redacted.
-func (r *Request) Preview(w io.Writer) error {
+// needsToken shows the Authorization header even if SetToken was not called,
+// because getting the real token can need the credential store or the network.
+func (r *Request) Preview(w io.Writer, needsToken bool) error {
+	header := r.header.Clone()
+	if needsToken {
+		header.Set("Authorization", "")
+	}
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "%s %s\n", r.method, r.url)
-	for _, name := range slices.Sorted(maps.Keys(r.header)) {
-		value := r.header.Get(name)
+	for _, name := range slices.Sorted(maps.Keys(header)) {
+		value := header.Get(name)
 		if name == "Authorization" {
 			value = "<redacted>"
 		}

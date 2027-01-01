@@ -54,7 +54,7 @@ func TestHTTPRequestMatchesPreview(t *testing.T) {
 	}
 
 	var preview strings.Builder
-	if err := req.Preview(&preview); err != nil {
+	if err := req.Preview(&preview, false); err != nil {
 		t.Fatal(err)
 	}
 	want := got.Method + " " + server.URL + got.RequestURI + "\n" +

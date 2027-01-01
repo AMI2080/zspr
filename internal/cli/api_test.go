@@ -24,6 +24,7 @@ func TestAPIPreview(t *testing.T) {
 	const (
 		agent   = "User-Agent: zspr/1.2.3\n"
 		base    = "https://sprintsapi.zoho.sa/"
+		auth    = "Authorization: <redacted>\n"
 		convert = agent + "X-Convert-Response: true\n"
 		form    = "Content-Type: application/x-www-form-urlencoded\n"
 	)
@@ -32,16 +33,16 @@ func TestAPIPreview(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"GET", []string{"zsapi/teams/"}, "GET " + base + "zsapi/teams/\n" + convert + "\nBody: none\n"},
-		{"raw", []string{"x", "--raw"}, "GET " + base + "x\n" + agent + "\nBody: none\n"},
-		{"options around fields", []string{"--raw", "x", "b=1,2", "-X", "delete", "a="}, "DELETE " + base + "x?b=1%2C2&a=\n" + agent + "\nBody: none\n"},
-		{"existing query", []string{"x/?b=1", "a=2"}, "GET " + base + "x/?b=1&a=2\n" + convert + "\nBody: none\n"},
+		{"GET", []string{"zsapi/teams/"}, "GET " + base + "zsapi/teams/\n" + auth + convert + "\nBody: none\n"},
+		{"raw", []string{"x", "--raw"}, "GET " + base + "x\n" + auth + agent + "\nBody: none\n"},
+		{"options around fields", []string{"--raw", "x", "b=1,2", "-X", "delete", "a="}, "DELETE " + base + "x?b=1%2C2&a=\n" + auth + agent + "\nBody: none\n"},
+		{"existing query", []string{"x/?b=1", "a=2"}, "GET " + base + "x/?b=1&a=2\n" + auth + convert + "\nBody: none\n"},
 		{"form", []string{"x", "--form", "name=بوابة العملاء", "-X", "POST", "--form", "ids=1,2"},
-			"POST " + base + "x\n" + form + convert + "\nBody: form\nname=بوابة العملاء\nids=1,2\n"},
+			"POST " + base + "x\n" + auth + form + convert + "\nBody: form\nname=بوابة العملاء\nids=1,2\n"},
 		{"control characters", []string{"x", "-X", "DELETE", "--form", "a=1\n\x1b[2Jb=2"},
-			"DELETE " + base + "x\n" + form + convert + "\nBody: form\na=\"1\\n\\x1b[2Jb=2\"\n"},
+			"DELETE " + base + "x\n" + auth + form + convert + "\nBody: form\na=\"1\\n\\x1b[2Jb=2\"\n"},
 		{"JSON", []string{"x", "-X", "POST", "--json-file", jsonFile},
-			"POST " + base + "x\nContent-Type: application/json\n" + convert + "\nBody: json\n{ \"name\": \"بوابة\" }\n"},
+			"POST " + base + "x\n" + auth + "Content-Type: application/json\n" + convert + "\nBody: json\n{ \"name\": \"بوابة\" }\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -217,7 +218,9 @@ func TestAPIInterruptedRequest(t *testing.T) {
 	defer server.Close()
 	env := map[string]string{"ZSPR_BASE_URL": server.URL}
 
-	code, stdout, stderr := runWith(context.Background(), 100*time.Millisecond, env, "api", "x")
+	impatient := testSettings(env)
+	impatient.http = client.New(100 * time.Millisecond)
+	code, stdout, stderr := runWith(context.Background(), impatient, "api", "x")
 	if code != exitRuntime {
 		t.Errorf("timeout: exit code = %d, want %d", code, exitRuntime)
 	}
@@ -230,7 +233,7 @@ func TestAPIInterruptedRequest(t *testing.T) {
 		<-started
 		cancel()
 	}()
-	code, stdout, stderr = runWith(ctx, client.DefaultTimeout, env, "api", "x")
+	code, stdout, stderr = runWith(ctx, testSettings(env), "api", "x")
 	if code != exitCancelled {
 		t.Errorf("cancellation: exit code = %d, want %d", code, exitCancelled)
 	}

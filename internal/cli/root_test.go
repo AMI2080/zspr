@@ -3,12 +3,37 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/zalando/go-keyring"
+
 	"github.com/AMI2080/zspr/internal/client"
+	"github.com/AMI2080/zspr/internal/request"
 )
+
+func TestMain(m *testing.M) {
+	// Tests use the in-memory keyring and can connect only to this machine.
+	keyring.MockInit()
+	transport := http.DefaultTransport.(*http.Transport)
+	transport.Proxy = nil
+	transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if host, _, _ := net.SplitHostPort(addr); !request.IsLoopbackHost(host) {
+			return nil, fmt.Errorf("test tried to reach %s", addr)
+		}
+		return new(net.Dialer).DialContext(ctx, network, addr)
+	}
+	if os.Getenv(helperEnv) != "" {
+		os.Exit(runHelper())
+	}
+	os.Exit(m.Run())
+}
 
 func TestExecute(t *testing.T) {
 	tests := []struct {
@@ -44,12 +69,22 @@ func TestExecute(t *testing.T) {
 
 // run executes zspr with only the given environment variables.
 func run(env map[string]string, args ...string) (code int, stdout, stderr string) {
-	return runWith(context.Background(), client.DefaultTimeout, env, args...)
+	return runWith(context.Background(), testSettings(env), args...)
 }
 
-func runWith(ctx context.Context, timeout time.Duration, env map[string]string, args ...string) (code int, stdout, stderr string) {
+func testSettings(env map[string]string) settings {
+	return settings{
+		version:       "1.2.3",
+		getenv:        func(name string) string { return env[name] },
+		http:          client.New(client.DefaultTimeout),
+		trustedAPIURL: trustedAPIURL,
+		storeDir:      func() (string, error) { return "", errors.New("the test did not set a store directory") },
+		now:           time.Now,
+	}
+}
+
+func runWith(ctx context.Context, s settings, args ...string) (code int, stdout, stderr string) {
 	var out, errOut bytes.Buffer
-	s := settings{"1.2.3", func(name string) string { return env[name] }, timeout}
 	code = execute(ctx, s, args, &out, &errOut)
 	return code, out.String(), errOut.String()
 }

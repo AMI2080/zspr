@@ -7,6 +7,7 @@ import (
 	"os/signal"
 
 	"github.com/AMI2080/zspr/internal/cli"
+	"github.com/AMI2080/zspr/internal/install"
 )
 
 // Releases replace these at build time with -ldflags "-X main.version=...".
@@ -20,6 +21,9 @@ var (
 )
 
 func main() {
+	if code, handled := install.FromDoubleClick(version, os.Stdin, os.Stdout); handled {
+		os.Exit(code)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	// Restore the default after the first Ctrl+C, so a second one always exits.
 	context.AfterFunc(ctx, stop)

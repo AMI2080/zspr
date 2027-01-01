@@ -1,0 +1,318 @@
+# Set up and use `zspr`
+
+> **Note:** `zspr` is not released yet. Sign-in has not been verified against Zoho yet. This guide describes the planned behavior of `v0.1.0`, which can change before release.
+
+`zspr` sends requests to Zoho Sprints from a terminal. Each person signs in with their own Zoho account, and the tool has the same permissions as that account. This version supports accounts in the Saudi Arabia data center only.
+
+## Before you start
+
+You need:
+
+- A Zoho account that uses Zoho Sprints in the Saudi Arabia data center.
+- The client file, `zspr-client.json`, from your administrator.
+- A terminal: **PowerShell** on Windows, or **Terminal** on macOS and Linux.
+
+Copy the commands as they are. Replace example values, such as `123`, with your own.
+
+## 1. Download the tool
+
+Open the [releases page](https://github.com/AMI2080/zspr/releases). Download `checksums.txt` and the file for your computer to your `Downloads` folder.
+
+| Computer | File |
+| --- | --- |
+| Most Windows computers | `zspr_v0.1.0_windows_amd64.zip` |
+| Windows with an ARM processor | `zspr_v0.1.0_windows_arm64.zip` |
+| Mac with an Apple chip (M1 or later) | `zspr_v0.1.0_darwin_arm64.tar.gz` |
+| Mac with an Intel processor | `zspr_v0.1.0_darwin_amd64.tar.gz` |
+| Most Linux computers | `zspr_v0.1.0_linux_amd64.tar.gz` |
+| Linux with an ARM processor | `zspr_v0.1.0_linux_arm64.tar.gz` |
+
+To find your processor type:
+
+- **Windows:** Open **Settings**, **System**, **About**. Read **System type**.
+- **macOS:** Open the Apple menu, then **About This Mac**.
+- **Linux:** Run `uname -m`. `x86_64` means `amd64`. `aarch64` means `arm64`.
+
+If your file is different from the example, change the file name in the commands below.
+
+## 2. Check the file
+
+This check finds a file that was damaged or changed during download. It does not prove who published the file, so download only from the releases page above.
+
+**Windows**
+
+```powershell
+cd "$HOME\Downloads"
+$file = "zspr_v0.1.0_windows_amd64.zip"
+$expected = (Select-String -Path checksums.txt -Pattern $file -SimpleMatch).Line.Split(" ")[0]
+(Get-FileHash $file -Algorithm SHA256).Hash -eq $expected
+```
+
+The result must be `True`.
+
+**macOS**
+
+```bash
+cd ~/Downloads
+grep zspr_v0.1.0_darwin_arm64.tar.gz checksums.txt | shasum -a 256 -c -
+```
+
+**Linux**
+
+```bash
+cd ~/Downloads
+grep zspr_v0.1.0_linux_amd64.tar.gz checksums.txt | sha256sum -c -
+```
+
+On macOS and Linux, the result must show `OK` after the file name.
+
+If the check fails, do not run the file. Delete it and download it again. If it fails again, tell your administrator.
+
+## 3. Install
+
+### Windows
+
+```powershell
+cd "$HOME\Downloads"
+$dir = "$env:LOCALAPPDATA\Programs\zspr"
+Expand-Archive zspr_v0.1.0_windows_amd64.zip -DestinationPath $dir -Force
+$path = [Environment]::GetEnvironmentVariable("Path", "User")
+if (($path -split ";") -notcontains $dir) {
+  [Environment]::SetEnvironmentVariable("Path", "$path;$dir", "User")
+}
+```
+
+Close PowerShell and open it again.
+
+### macOS
+
+```bash
+cd ~/Downloads
+mkdir -p zspr-v0.1.0
+tar -xzf zspr_v0.1.0_darwin_arm64.tar.gz -C zspr-v0.1.0
+sudo mkdir -p /usr/local/bin
+sudo install -m 755 zspr-v0.1.0/zspr /usr/local/bin/zspr
+```
+
+### Linux
+
+```bash
+cd ~/Downloads
+mkdir -p zspr-v0.1.0
+tar -xzf zspr_v0.1.0_linux_amd64.tar.gz -C zspr-v0.1.0
+sudo install -D -m 755 zspr-v0.1.0/zspr /usr/local/bin/zspr
+```
+
+`sudo` can ask for your computer password. The password does not appear while you type. This is normal.
+
+### Check the installation
+
+```text
+zspr --version
+zspr --help
+```
+
+The first command shows the version you downloaded. The second shows the list of commands.
+
+### If you see a security warning
+
+The current files are **not digitally signed**, so your computer can block them the first time. Continue only if you downloaded the file from the releases page and the check in step 2 passed.
+
+- **Windows (SmartScreen):** You may see "Windows protected your PC". Select **More info**, then **Run anyway**, for this file only.
+- **macOS (Gatekeeper):** You may see a message that Apple cannot check the app. Select **Done**. Open **System Settings**, then **Privacy & Security**, and select **Open Anyway** for `zspr`. Run the command again and confirm if asked.
+
+Do not turn off SmartScreen or Gatekeeper for the whole computer. If you cannot allow the file, a company policy may block it. Contact your administrator.
+
+## 4. Get the client file
+
+1. Ask your administrator to share the client file with you in the company's password manager.
+2. Save it as `zspr-client.json` in your `Downloads` folder.
+
+The file contains a secret that the whole team shares. Do not send it by email or chat, add it to Git, or paste its contents into a command.
+
+## 5. Sign in for the first time
+
+**Windows**
+
+```powershell
+zspr auth login --client-file "$HOME\Downloads\zspr-client.json"
+```
+
+**macOS and Linux**
+
+```bash
+zspr auth login --client-file ~/Downloads/zspr-client.json
+```
+
+1. The command shows a link and a code, then opens your browser. If the browser does not open, open the link yourself and enter the code.
+2. Sign in to your Zoho account. Make sure the code in the browser matches the code in the terminal.
+3. Read the requested permissions and accept them.
+4. Return to the terminal and wait for the success message. Do not close the terminal before you see it.
+
+The code works for a few minutes only. To open the link yourself, add `--no-browser` to the command.
+
+The tool keeps your sign-in details in the secure store of your system: Windows Credential Manager, macOS Keychain, or Linux Secret Service.
+
+### Delete the client file after you sign in
+
+**Windows**
+
+```powershell
+Remove-Item "$HOME\Downloads\zspr-client.json"
+```
+
+**macOS and Linux**
+
+```bash
+rm ~/Downloads/zspr-client.json
+```
+
+You do not need the file to sign in again. You need a new file only if the administrator changes the secret. Then run `zspr auth login --client-file` with the new file.
+
+### If no secure store is available
+
+This can happen on some Linux computers. The best solution is to start a Secret Service provider and try again. The `--insecure-storage` option saves your sign-in details in a file in your user folder. The file is not encrypted. Use this option only if your administrator agrees, and add it each time you sign in.
+
+## 6. Daily use
+
+### List your workspaces
+
+```text
+zspr api zsapi/teams/
+```
+
+If you see your workspaces, the tool is ready.
+
+### Check your sign-in
+
+```text
+zspr auth status
+```
+
+This shows where your sign-in details come from, your scopes (permissions), and when the access token expires. If the details come from environment variables (see section 8), the scopes and expiry are unknown. The command does not show secrets or use the network, so it cannot tell you if Zoho has cancelled your sign-in. The tool renews the access token automatically, so you do not need to sign in every hour.
+
+### Preview a request
+
+Add `--dry-run` to see a request without sending it:
+
+```text
+zspr api zsapi/team/123/projects/ --method POST --form "name=Customer Portal" --form owner=456 --form projgroup=789 --dry-run
+```
+
+The preview shows the method, the full URL, and the data. It also works before you sign in. It hides your access token, but it shows the values you typed. Read them before you share the preview.
+
+Always preview `POST` and `DELETE` requests first. When you remove `--dry-run`, the tool sends the request and can change real data.
+
+### Sign out
+
+```text
+zspr auth logout
+```
+
+This cancels your sign-in at Zoho and removes the tokens from your computer. It keeps the client details for your next sign-in. If you see a warning that the sign-in may still be active at Zoho, sign in to [accounts.zoho.sa](https://accounts.zoho.sa) in your browser. Open **Sessions**, then **Connected Apps**, and revoke the access of this app.
+
+If the message says that the tokens are still on your computer, run the command again.
+
+## 7. Solve problems
+
+Each command ends with an exit code. To see it, run one of these immediately after the command:
+
+- PowerShell: `$LASTEXITCODE`
+- macOS, Linux, and Git Bash: `echo $?`
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `0` | Success. | Nothing. There is no output if the response is empty. |
+| `1` | A connection, timeout, or local storage problem. | Read the message and check your connection. For `POST` or `DELETE`, look in Zoho Sprints before you try again. The request may have worked. |
+| `2` | The command or its settings are not correct. | Read the message. Add `--help` to the command to see its options, for example `zspr api --help`. Write each field as `key=value`. |
+| `3` | Zoho returned an error or a redirect. | Read the response. `403` can mean a missing permission. `7421` means too many requests: wait, then try again. |
+| `4` | You need to sign in, sign-in was refused, or it is no longer valid. | Run `zspr auth login`. If the client secret changed, add `--client-file` with the new file. |
+| `130` | You cancelled with Ctrl+C. | For `POST` or `DELETE`, look in Zoho Sprints first. The request may have worked. Then run the command again when you are ready. |
+
+The tool does not send a failed request again. Zoho Sprints allows 30 requests per minute.
+
+### The computer cannot find `zspr`
+
+Close the terminal and open it again. If this does not help, repeat step 3.
+
+### You need permission to delete
+
+The default scopes do not include delete. Ask your administrator which `--scope` values to use with `zspr auth login`. `--scope` replaces all default scopes, so repeat the option for every scope you need.
+
+### Git Bash changes the request path
+
+In Git Bash, do not start the path with `/`. Git Bash can change it to a Windows file path.
+
+```bash
+# Correct
+zspr api zsapi/teams/
+
+# Do not use in Git Bash
+zspr api /zsapi/teams/
+```
+
+### Arabic text is not readable in PowerShell 5.1
+
+This can happen when you send the output to another command or save it to a file. First, run this in the same window:
+
+```powershell
+$utf8 = New-Object System.Text.UTF8Encoding $false
+[Console]::OutputEncoding = $utf8
+$OutputEncoding = $utf8
+```
+
+Then save the output:
+
+```powershell
+zspr api zsapi/teams/ | Out-File teams.json -Encoding utf8
+```
+
+The setting applies to the current window only. In PowerShell 5.1, do not use `>` if another program will read the file, because it saves UTF-16 text. `Out-File` adds a hidden marker (BOM) at the start of the file, and some programs do not accept it. PowerShell 7 does not add this marker.
+
+## 8. Automation
+
+This section is for CI jobs and scripts that run without a person. In these jobs, set environment variables instead of signing in with a browser.
+
+| Variable | Use |
+| --- | --- |
+| `ZSPR_ACCESS_TOKEN` | An access token to use directly. It has priority over all other sign-in details. The tool does not renew it. |
+| `ZSPR_CLIENT_ID`, `ZSPR_CLIENT_SECRET`, `ZSPR_REFRESH_TOKEN` | Get an access token without a saved sign-in. Set all three together. |
+| `ZSPR_BASE_URL` | Change the API address, for testing only. The tool sends only `ZSPR_ACCESS_TOKEN` to this address. |
+| `ZSPR_ACCOUNTS_URL` | Change the accounts address, for testing on the same computer only. |
+
+- Keep the values in the secret store of your CI system. Do not write them in scripts or commands.
+- An access token works for one hour.
+- Zoho allows 10 access token requests in 10 minutes. With the three variables, the tool does not keep the access token between commands. If a job sends many requests, get one access token and set it as `ZSPR_ACCESS_TOKEN`.
+
+## 9. For administrators
+
+### Create the client
+
+1. Open the Zoho API console and follow [Zoho's client registration guide](https://www.zoho.com/accounts/protocol/oauth-setup.html).
+2. Choose the **Non-browser** client type. Enter a client name and a homepage URL. This type does not need a redirect URI.
+3. Make sure the client is enabled for the Saudi Arabia data center. See [Zoho's data center guide](https://www.zoho.com/accounts/protocol/oauth/multi-dc.html).
+4. Copy the client ID and client secret from the **Client Secret** tab to a file named `zspr-client.json`:
+
+   ```json
+   { "client_id": "...", "client_secret": "..." }
+   ```
+
+5. Put the file in the company's password manager. Give access only to people who need it. Delete your local copy.
+
+Names in the Zoho console can be different. These steps have not been tested with `zspr` yet.
+
+### Change the secret
+
+The whole team shares one secret, so a change affects everyone. Change it if it leaks, or when your company policy requires it.
+
+1. Choose a time and tell the team.
+2. Create a new secret for the client in the Zoho API console.
+3. Replace the file in the password manager.
+4. Ask each person to download the new file, run `zspr auth login --client-file ...`, and delete the file.
+5. Update `ZSPR_CLIENT_SECRET` in your automation systems.
+
+Name one main administrator and one backup for the client.
+
+### Sign-in limit
+
+Zoho allows 20 active refresh tokens for each user and client. After that, Zoho cancels the oldest one, and the user may need to sign in again on an older computer.
